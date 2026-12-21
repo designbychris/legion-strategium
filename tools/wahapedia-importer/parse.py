@@ -401,7 +401,8 @@ def build_equipment_identities(datasheets: list[dict[str, Any]], tooltips: list[
     candidates: list[dict[str, Any]] = []
 
     def add(name: str, source_type: str, source_id: str = "", datasheet: str = "",
-            kind: str = "equipment", profile_name: str = "", source_text: str = "") -> None:
+            kind: str = "equipment", profile_name: str = "", source_text: str = "",
+            profile: dict[str, Any] | None = None) -> None:
         name = re.sub(r"\s+", " ", name or "").strip()
         key = equipment_identity_key(name, kind)
         if not key:
@@ -409,7 +410,7 @@ def build_equipment_identities(datasheets: list[dict[str, Any]], tooltips: list[
         candidates.append({"key": key, "name": name, "kind": kind,
                            "source_type": source_type, "source_id": source_id,
                            "datasheet": datasheet, "profile_name": profile_name,
-                           "source_text": source_text})
+                           "source_text": source_text, "profile": profile or {}})
 
     # List entries and datasheet equipment references provide the strongest
     # equipment-specific labels in the supplied source.
@@ -436,7 +437,7 @@ def build_equipment_identities(datasheets: list[dict[str, Any]], tooltips: list[
             for item in table.get("items", []):
                 add(item.get("name", ""), "weapon_profile", datasheet=ds_name,
                     kind=table.get("kind", "weapon"), profile_name=item.get("profile_name", ""),
-                    source_text=item.get("source_row_name", ""))
+                    source_text=item.get("source_row_name", ""), profile=item.get("profile", {}))
 
     for equipment_list in []:
         pass
@@ -505,6 +506,97 @@ def build_equipment_identities(datasheets: list[dict[str, Any]], tooltips: list[
         "identities_with_multiple_profiles": sum(len(x["profiles"]) > 1 for x in identities),
     }}
 
+
+def review_equipment_identities(datasheets: list[dict[str, Any]],
+                               tooltips: list[dict[str, Any]],
+                               identities: list[dict[str, Any]]) -> dict[str, Any]:
+    """Identify identity collisions and conflicting source evidence without auto-merging."""
+    profile_conflicts: list[dict[str, Any]] = []
+    for identity in identities:
+        appearances = identity.get("appearances", [])
+        profiles_by_mode: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        for appearance in appearances:
+            if appearance.get("source_type") != "weapon_profile":
+                continue
+            mode = appearance.get("profile_name") or "(unnamed/default)"
+            signature = json.dumps(appearance.get("profile", {}), sort_keys=True, ensure_ascii=False)
+            profiles_by_mode.setdefault(mode, {}).setdefault(signature, []).append(appearance)
+        for mode, variants in profiles_by_mode.items():
+            if len(variants) > 1:
+                profile_conflicts.append({
+                    "equipment_id": identity["equipment_id"],
+                    "canonical_name": identity["canonical_name"],
+                    "kind": identity["kind"], "profile_name": mode,
+                    "variants": [{"profile": json.loads(signature),
+                                  "datasheets": sorted({a.get("datasheet", "") for a in rows if a.get("datasheet")}),
+                                  "source_rows": sorted({a.get("source_text", "") for a in rows if a.get("source_text")})}
+                                 for signature, rows in sorted(variants.items())],
+                    "severity": "review",
+                })
+
+    # A tooltip ID resolving to multiple identities indicates a bad or ambiguous
+    # identity link, even if the display labels happen to be similar.
+    tooltip_to_identities: dict[str, set[str]] = {}
+    for identity in identities:
+        for tooltip_id in identity.get("source_tooltip_ids", []):
+            tooltip_to_identities.setdefault(str(tooltip_id), set()).add(identity["equipment_id"])
+    tooltip_identity_conflicts = [
+        {"tooltip_id": tooltip_id, "equipment_ids": sorted(ids), "severity": "high"}
+        for tooltip_id, ids in sorted(tooltip_to_identities.items()) if len(ids) > 1
+    ]
+
+    # Same normalised display name in distinct kinds is intentionally not merged,
+    # but should be visible to a reviewer (e.g. ranged vs melee).
+    names_by_normal: dict[str, dict[str, list[str]]] = {}
+    for identity in identities:
+        normal = re.sub(r"[^a-z0-9]+", " ", identity.get("canonical_name", "").casefold()).strip()
+        names_by_normal.setdefault(normal, {}).setdefault(identity.get("kind", "equipment"), []).append(identity["equipment_id"])
+    cross_kind_collisions = [
+        {"normalised_name": normal, "kinds": {kind: sorted(ids) for kind, ids in sorted(kinds.items())},
+         "severity": "review"}
+        for normal, kinds in sorted(names_by_normal.items()) if normal and len(kinds) > 1
+    ]
+
+    # Compare list costs only when the same explicit child tooltip ID is used.
+    costs_by_tooltip: dict[str, dict[tuple[int, str, bool], list[dict[str, Any]]]] = {}
+    for tooltip in tooltips:
+        listing = tooltip.get("equipment_list") or {}
+        for entry in listing.get("entries", []):
+            cost = entry.get("cost")
+            if not cost:
+                continue
+            for tooltip_id in entry.get("tooltip_references", []):
+                key = (cost.get("value"), cost.get("unit", "points"), bool(cost.get("per_item")))
+                costs_by_tooltip.setdefault(str(tooltip_id).lstrip("#"), {}).setdefault(key, []).append({
+                    "list_name": listing.get("name", ""),
+                    "entry_name": entry.get("name", ""),
+                    "cost_source_text": cost.get("source_text", ""),
+                })
+    cost_conflicts = []
+    for tooltip_id, variants in sorted(costs_by_tooltip.items()):
+        if len(variants) > 1:
+            cost_conflicts.append({
+                "tooltip_id": tooltip_id,
+                "variants": [{"value": key[0], "unit": key[1], "per_item": key[2], "appearances": rows}
+                             for key, rows in sorted(variants.items(), key=lambda x: str(x[0]))],
+                "severity": "review",
+            })
+
+    return {
+        "summary": {
+            "profile_conflicts": len(profile_conflicts),
+            "tooltip_identity_conflicts": len(tooltip_identity_conflicts),
+            "cross_kind_name_collisions": len(cross_kind_collisions),
+            "equipment_list_cost_conflicts": len(cost_conflicts),
+            "total_review_items": len(profile_conflicts) + len(tooltip_identity_conflicts) +
+                                  len(cross_kind_collisions) + len(cost_conflicts),
+        },
+        "profile_conflicts": profile_conflicts,
+        "tooltip_identity_conflicts": tooltip_identity_conflicts,
+        "cross_kind_name_collisions": cross_kind_collisions,
+        "equipment_list_cost_conflicts": cost_conflicts,
+    }
+
 def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, Any]:
     raw = datasheet_path.read_bytes()
     soup = BeautifulSoup(raw, "html.parser")
@@ -538,6 +630,8 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                                  for ref in d.get("equipment_list_references", [])})
     equipment_lists = [t["equipment_list"] for t in tooltips if t.get("equipment_list")]
     equipment_identity_index = build_equipment_identities(datasheets, tooltips)
+    identity_review = review_equipment_identities(
+        datasheets, tooltips, equipment_identity_index["identities"])
     return {
         "schema_version": "1.0.0", "parser_version": VERSION,
         "source": {"datasheets_url": SOURCE_URL, "datasheets_file": datasheet_path.name,
@@ -564,6 +658,7 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
         "equipment_lists": equipment_lists,
         "equipment_identities": equipment_identity_index["identities"],
         "equipment_identity_summary": equipment_identity_index["summary"],
+        "equipment_identity_review": identity_review,
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 

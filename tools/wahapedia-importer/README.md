@@ -163,3 +163,22 @@ These IDs are importer/audit identifiers, not yet WordPress database IDs. They
 must be reviewed before being used as permanent Armoury records or enforcing
 army-building eligibility. The original source wording and tooltip references
 remain authoritative.
+
+
+## Equipment identity review and conflict detection
+
+The parser builds a conservative canonical equipment identity index and now
+adds an `equipment_identity_review` section to its JSON output. The review
+flags:
+
+- conflicting weapon profile values for the same identity and named mode;
+- tooltip IDs linked to more than one canonical identity;
+- identical normalised names retained separately across equipment kinds
+  (for example, ranged and melee);
+- different points costs attached to the same explicit equipment tooltip
+  across equipment-list contexts.
+
+These are review findings, not automatic merge, split, or rules decisions.
+Different costs may be intentional because a shared list entry can be used
+in different equipment contexts. Original source appearances, list names,
+cost wording, profile data, and tooltip IDs remain available for inspection.

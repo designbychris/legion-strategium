@@ -41,7 +41,12 @@
     "equipment_appearances": 965,
     "identities_with_multiple_appearances": 59,
     "identities_with_multiple_source_types": 20,
-    "identities_with_multiple_profiles": 14
+    "identities_with_multiple_profiles": 14,
+    "identity_review_items": 16,
+    "identity_profile_conflicts": 0,
+    "identity_tooltip_conflicts": 0,
+    "identity_cross_kind_collisions": 4,
+    "identity_cost_conflicts": 12
   },
   "duplicates": {
     "datasheet_names": {},
@@ -84,6 +89,574 @@
     "War Engine": 11,
     "Warlord": 21
   },
+  "equipment_identity_review": {
+    "summary": {
+      "profile_conflicts": 0,
+      "tooltip_identity_conflicts": 0,
+      "cross_kind_name_collisions": 4,
+      "equipment_list_cost_conflicts": 12,
+      "total_review_items": 16
+    },
+    "profile_conflicts": [],
+    "tooltip_identity_conflicts": [],
+    "cross_kind_name_collisions": [
+      {
+        "normalised_name": "fulcrum hand cannons",
+        "kinds": {
+          "melee": [
+            "eq-fulcrum-hand-cannons-7e479062c8"
+          ],
+          "ranged": [
+            "eq-fulcrum-hand-cannons-60bc003383"
+          ]
+        },
+        "severity": "review"
+      },
+      {
+        "normalised_name": "the logos array",
+        "kinds": {
+          "melee": [
+            "eq-the-logos-array-d911816439"
+          ],
+          "ranged": [
+            "eq-the-logos-array-4f96ea5406"
+          ]
+        },
+        "severity": "review"
+      },
+      {
+        "normalised_name": "the reliquary of dust",
+        "kinds": {
+          "melee": [
+            "eq-the-reliquary-of-dust-ef8f7a2bc8"
+          ],
+          "ranged": [
+            "eq-the-reliquary-of-dust-81efeca75e"
+          ]
+        },
+        "severity": "review"
+      },
+      {
+        "normalised_name": "the warmaster s talon",
+        "kinds": {
+          "melee": [
+            "eq-the-warmasters-talon-494a5a8fe4"
+          ],
+          "ranged": [
+            "eq-the-warmasters-talon-d9804b31ba"
+          ]
+        },
+        "severity": "review"
+      }
+    ],
+    "equipment_list_cost_conflicts": [
+      {
+        "tooltip_id": "tooltip_content00044",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+15 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          },
+          {
+            "value": 20,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+20 points"
+              }
+            ]
+          },
+          {
+            "value": 25,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+25 points"
+              }
+            ]
+          },
+          {
+            "value": 5,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+5 points"
+              },
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+5 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00101",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Terminator Melee Weapons",
+                "entry_name": "Power fist",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sergeant Melee Weapons",
+                "entry_name": "Power fist",
+                "cost_source_text": "+15 points"
+              },
+              {
+                "list_name": "Legion Officer Wargear",
+                "entry_name": "Power fist",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00102",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sergeant Melee Weapons",
+                "entry_name": "Lightning claw",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Officer Wargear",
+                "entry_name": "Lightning claw",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 5,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Terminator Melee Weapons",
+                "entry_name": "Lightning claw",
+                "cost_source_text": "+5 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00103",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Terminator Melee Weapons",
+                "entry_name": "Thunder hammer",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sergeant Melee Weapons",
+                "entry_name": "Thunder hammer",
+                "cost_source_text": "+15 points"
+              },
+              {
+                "list_name": "Legion Officer Wargear",
+                "entry_name": "Thunder hammer",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00148",
+        "variants": [
+          {
+            "value": 0,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "Free"
+              }
+            ]
+          },
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Heavy bolter",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00149",
+        "variants": [
+          {
+            "value": 0,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "Free"
+              }
+            ]
+          },
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Heavy flamer",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00154",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Volkite culverin",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00155",
+        "variants": [
+          {
+            "value": 20,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+20 points"
+              }
+            ]
+          },
+          {
+            "value": 25,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Lascannon",
+                "cost_source_text": "+25 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00157",
+        "variants": [
+          {
+            "value": 20,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+20 points"
+              },
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Iliastus assault cannon",
+                "cost_source_text": "+20 points"
+              }
+            ]
+          },
+          {
+            "value": 30,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+30 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00158",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Heavy Weapons",
+                "entry_name": "Heavy alchem flamer",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00161",
+        "variants": [
+          {
+            "value": 0,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "Free"
+              },
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "Free"
+              }
+            ]
+          },
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              },
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 20,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+20 points"
+              }
+            ]
+          },
+          {
+            "value": 30,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+30 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      },
+      {
+        "tooltip_id": "tooltip_content00162",
+        "variants": [
+          {
+            "value": 10,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Sponson Weapons",
+                "entry_name": "Sponson Mounted",
+                "cost_source_text": "+10 points"
+              }
+            ]
+          },
+          {
+            "value": 15,
+            "unit": "points",
+            "per_item": false,
+            "appearances": [
+              {
+                "list_name": "Legion Pintle Weapons",
+                "entry_name": "Pintle Mounted",
+                "cost_source_text": "+15 points"
+              }
+            ]
+          }
+        ],
+        "severity": "review"
+      }
+    ]
+  },
   "missing_tooltip_references": [],
   "datasheet_warnings": [],
   "review_notes": [
@@ -92,6 +665,7 @@
     "The extraction audit checks structure and references, not the correctness of game rules or points values.",
     "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
     "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules.",
-    "Canonical equipment identities use conservative exact label normalisation; ranged and melee weapon names remain separate, and all source appearances are retained for review."
+    "Canonical equipment identities use conservative exact label normalisation; ranged and melee weapon names remain separate, and all source appearances are retained for review.",
+    "Identity conflict findings are review flags, not automatic merge/split decisions. Different list costs can be context-dependent; profile conflicts compare the same named mode only."
   ]
 }

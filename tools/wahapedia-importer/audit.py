@@ -34,6 +34,8 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
     equipment_identities = data.get("equipment_identities", [])
     list_ids = {item.get("source_id") for item in equipment_lists}
     referenced_list_ids = {ref.get("source_id") for d in datasheets for ref in d.get("equipment_list_references", [])}
+    identity_review = data.get("equipment_identity_review", {})
+    identity_review_summary = identity_review.get("summary", {})
     datasheet_warnings = [
         {"name": d.get("name", ""), "source_id": d.get("source_id", ""), "warnings": d.get("warnings", [])}
         for d in datasheets if d.get("warnings")
@@ -65,6 +67,11 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "identities_with_multiple_appearances": sum(x.get("appearance_count", 0) > 1 for x in equipment_identities),
             "identities_with_multiple_source_types": sum(len(x.get("source_types", [])) > 1 for x in equipment_identities),
             "identities_with_multiple_profiles": sum(len(x.get("profiles", [])) > 1 for x in equipment_identities),
+            "identity_review_items": identity_review_summary.get("total_review_items", 0),
+            "identity_profile_conflicts": identity_review_summary.get("profile_conflicts", 0),
+            "identity_tooltip_conflicts": identity_review_summary.get("tooltip_identity_conflicts", 0),
+            "identity_cross_kind_collisions": identity_review_summary.get("cross_kind_name_collisions", 0),
+            "identity_cost_conflicts": identity_review_summary.get("equipment_list_cost_conflicts", 0),
         },
         "duplicates": {
             "datasheet_names": duplicates([d.get("name", "") for d in datasheets]),
@@ -75,6 +82,7 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "tooltip_source_ids": duplicates([t.get("source_id", "") for t in tooltips]),
         },
         "battlefield_roles": dict(sorted(role_counts.items())),
+        "equipment_identity_review": identity_review,
         "missing_tooltip_references": missing_refs,
         "datasheet_warnings": datasheet_warnings,
         "review_notes": [
@@ -84,6 +92,8 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
             "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules.",
             "Canonical equipment identities use conservative exact label normalisation; ranged and melee weapon names remain separate, and all source appearances are retained for review.",
+            "Identity conflict findings are review flags, not automatic merge/split decisions. Different list costs can be context-dependent; profile conflicts compare the same named mode only.",
+
         ],
     }
 
