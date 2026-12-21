@@ -135,11 +135,13 @@ final class LS_Armoury {
             $name = isset($entry['name']) && is_scalar($entry['name']) ? trim((string)$entry['name']) : '';
             $type = isset($entry['type']) && is_scalar($entry['type']) ? (string)$entry['type'] : '';
             $model = isset($entry['model']) && is_scalar($entry['model']) ? (string)$entry['model'] : '';
+            $conflict_group = isset($entry['conflict_group']) && is_scalar($entry['conflict_group']) ? trim((string)$entry['conflict_group']) : '';
             $from = isset($entry['from']) && is_scalar($entry['from']) ? (string)$entry['from'] : '';
             $to = isset($entry['to']) && is_scalar($entry['to']) ? (string)$entry['to'] : '';
             if ($name === '' || strlen($name) > 100 || !preg_match('/^[\p{L}\p{N} .\x27()\/-]+$/u', $name)) { continue; }
             if (!in_array($type, array('add','replace','model'), true)) { continue; }
             if ($model !== '' && !isset($models[$model])) { continue; }
+            if ($conflict_group !== '' && (strlen($conflict_group) > 60 || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9 _.-]*$/', $conflict_group))) { continue; }
             if ($type === 'model') {
                 if ($model === '' || $from !== '' || $to !== '') { continue; }
             } elseif (!isset($allowed[$to]) || ($type === 'replace' && !isset($allowed[$from])) || ($type === 'add' && $from !== '')) { continue; }
@@ -147,7 +149,7 @@ final class LS_Armoury {
             $min = isset($entry['min']) && is_scalar($entry['min']) ? filter_var($entry['min'], FILTER_VALIDATE_INT) : false;
             $max = isset($entry['max']) && is_scalar($entry['max']) ? filter_var($entry['max'], FILTER_VALIDATE_INT) : false;
             if ($points === false || $points < -100000 || $points > 100000 || $min === false || $max === false || $min < 0 || $max < 1 || $max > 100 || $min > $max) { continue; }
-            $result[] = array('name'=>$name, 'type'=>$type, 'model'=>$model, 'from'=>$from, 'to'=>$to, 'points'=>$points, 'min'=>$min, 'max'=>$max);
+            $result[] = array('name'=>$name, 'type'=>$type, 'model'=>$model, 'from'=>$from, 'to'=>$to, 'points'=>$points, 'min'=>$min, 'max'=>$max, 'conflict_group'=>$conflict_group);
         }
         return $result;
     }
@@ -162,8 +164,9 @@ final class LS_Armoury {
             $to = isset($entry['to']) && is_scalar($entry['to']) ? (string)$entry['to'] : '';
             $type = isset($entry['type']) && is_scalar($entry['type']) ? (string)$entry['type'] : '';
             $model = isset($entry['model']) && is_scalar($entry['model']) ? (string)$entry['model'] : '';
+            $conflict_group = isset($entry['conflict_group']) && is_scalar($entry['conflict_group']) ? trim((string)$entry['conflict_group']) : '';
             // Completely empty spare rows are intentionally ignored.
-            if ($name === '' && $from === '' && $to === '' && $model === '') { continue; }
+            if ($name === '' && $from === '' && $to === '' && $model === '' && $conflict_group === '') { continue; }
             $number = $index + 1;
             if ($name === '') { return 'Option ' . $number . ': enter an option name before saving.'; }
             if (!in_array($type, array('add','replace','model'), true)) { return 'Option ' . $number . ': choose a valid option type.'; }
@@ -716,7 +719,7 @@ final class LS_Armoury {
                 $form .= '</select></label> <button type="button" class="button ls-remove-row" data-ls-remove>Remove assignment</button></p>';
             }
             $form .= '</div><button type="button" class="button" data-ls-add="wargear">Add wargear assignment</button>';
-            $form .= '</section><section class="ls-workbench-panel" data-ls-panel="upgrades"><h3>Upgrade options and points</h3><p class="description"><strong>Every upgrade needs a Name.</strong> For an exchange, choose Exchange equipment and select both weapons. Equipment choices show only records from this unit’s ruleset release (ID ' . (int)$record->release_id . '). Blank unused rows are ignored; maximum 30 options.</p>';
+            $form .= '</section><section class="ls-workbench-panel" data-ls-panel="upgrades"><h3>Upgrade options and points</h3><p class="description"><strong>Every upgrade needs a Name.</strong> For an exchange, choose Exchange equipment and select both weapons. Equipment choices show only records from this unit’s ruleset release (ID ' . (int)$record->release_id . '). Options sharing a mutually exclusive group cannot be selected together. Blank unused rows are ignored; maximum 30 options.</p>';
             $unit_options = isset($data['unit_options']) && is_array($data['unit_options']) ? $data['unit_options'] : array();
             $form .= '<input type="hidden" name="ls_unit_options_present" value="1"><div class="ls-dynamic-list" data-ls-list="upgrades" data-ls-limit="30">';
             for ($i=0; $i<max(1, min(30, count($unit_options))); $i++) {
@@ -729,6 +732,7 @@ final class LS_Armoury {
                 $form .= '</select></label><label>Eligible model <select name="' . $prefix . '[model]"><option value="">Whole unit / any model</option>';
                 foreach ($models as $model) { $name = (string)($model['name'] ?? ''); if ($name !== '') { $form .= '<option value="' . esc_attr($name) . '" ' . selected($opt['model'] ?? '', $name, false) . '>' . esc_html($name) . '</option>'; } }
                 $form .= '</select></label>';
+                $form .= '<label>Mutually exclusive group <input maxlength="60" name="' . $prefix . '[conflict_group]" value="' . esc_attr((string)($opt['conflict_group'] ?? '')) . '" placeholder="e.g. weapon-choice"></label>';
                 foreach (array('from'=>'Replace equipment','to'=>'With / add equipment') as $key=>$label) {
                     $form .= '<label>' . esc_html($label) . ' <select name="' . $prefix . '[' . $key . ']"><option value="">— None —</option>';
                     foreach ($equipment as $item) { $form .= '<option value="' . esc_attr($item->slug) . '" ' . selected($opt[$key] ?? '', $item->slug, false) . '>' . esc_html($item->title) . '</option>'; }

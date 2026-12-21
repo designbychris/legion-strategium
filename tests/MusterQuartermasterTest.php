@@ -19,6 +19,18 @@ final class MusterQuartermasterTest extends TestCase {
         self::assertFalse(LS_Muster::validated_choices($entry,array(0=>'5',1=>'0')));
         self::assertFalse(LS_Muster::validated_choices($entry,array(2=>'1')));
     }
+
+    public function test_mutually_exclusive_upgrade_choices_cannot_be_selected_together(): void {
+        $entry = array('source_data'=>array('unit_options'=>array(
+            array('name'=>'Power fist','points'=>20,'min'=>0,'max'=>1,'conflict_group'=>'melee-choice'),
+            array('name'=>'Thunder hammer','points'=>25,'min'=>0,'max'=>1,'conflict_group'=>'melee-choice'),
+            array('name'=>'Combi weapon','points'=>10,'min'=>0,'max'=>1,'conflict_group'=>''),
+        )));
+        self::assertSame(array(0=>1,1=>0,2=>1), LS_Muster::validated_choices($entry, array(0=>'1',1=>'0',2=>'1')));
+        self::assertFalse(LS_Muster::validated_choices($entry, array(0=>'1',1=>'1',2=>'0')));
+        self::assertFalse(LS_Muster::validated_choices($entry, array(0=>'2',1=>'0',2=>'0')));
+    }
+
     public function test_unconfigured_legacy_rosters_keep_base_points(): void {
         self::assertSame(500,LS_Muster::entry_points($this->entry()));
         self::assertSame(750,LS_Muster::roster_points(array('units'=>array(array('base_points'=>250,'quantity'=>3)))));

@@ -22,6 +22,21 @@ final class ArmouryOptionsTest extends TestCase {
         self::assertCount(1, $result);
         self::assertSame(-5, $result[0]['points']);
     }
+
+    public function test_mutually_exclusive_groups_are_saved_and_validated(): void {
+        $result = LS_Armoury::sanitise_unit_options(array(
+            array('name'=>'Power fist','type'=>'add','model'=>'','from'=>'','to'=>'fist','points'=>'20','min'=>'0','max'=>'1','conflict_group'=>'melee-choice'),
+            array('name'=>'Thunder hammer','type'=>'add','model'=>'','from'=>'','to'=>'hammer','points'=>'25','min'=>'0','max'=>'1','conflict_group'=>'melee-choice'),
+            array('name'=>'Combi weapon','type'=>'add','model'=>'','from'=>'','to'=>'combi','points'=>'10','min'=>'0','max'=>'1','conflict_group'=>''),
+        ), array('fist','hammer','combi'), array());
+        self::assertCount(3, $result);
+        self::assertSame('melee-choice', $result[0]['conflict_group']);
+        self::assertSame('', $result[2]['conflict_group']);
+        self::assertSame('', LS_Armoury::unit_option_error(array(
+            array('name'=>'Power fist','type'=>'add','model'=>'','from'=>'','to'=>'fist','points'=>'20','min'=>'0','max'=>'1','conflict_group'=>'melee-choice'),
+        ), array('fist'), array()));
+    }
+
     public function test_option_subtotals_validate_selection_limits(): void {
         $options = array(array('points'=>15,'min'=>0,'max'=>2), array('points'=>-5,'min'=>1,'max'=>3));
         self::assertSame(25, LS_Armoury::option_points_total($options, array(0=>2,1=>1)));

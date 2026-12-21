@@ -67,3 +67,7 @@ Draft factions and units now have inline editing and deletion controls in the Wo
 
 ## Phase II.2B — The Armoury Takes Shape
 Draft units support editable structured characteristics stored inside the existing JSON data field (no migration). Administrators can publish a nonempty draft release after verifying faction relationships. Publishing is irreversible through the UI; published catalogue records are locked. Future corrections should be made in a new release (release cloning is not yet implemented). The public catalogue remains a preview, including drafts, until the published-only catalogue phase.
+
+## Phase II.5D.4B — The Praetor Resolves Conflicting Orders
+
+Quartermaster upgrade definitions can now share a **mutually exclusive group**. A commander may select one option from a group, but the server rejects a submission that selects two or more options in that group. Leave the group blank for independent upgrades. The group definition is stored in the unit datasheet and therefore travels with the army's saved unit snapshot; later catalogue edits do not silently change an existing army's choices. Existing options without a group remain compatible.

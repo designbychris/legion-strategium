@@ -93,12 +93,18 @@ final class LS_Muster {
             if (!ctype_digit((string)$key) || !array_key_exists((int)$key, $options) || !is_scalar($value)) { return false; }
         }
         $choices = array();
+        $selected_groups = array();
         foreach ($options as $index => $option) {
             $raw = $submitted[$index] ?? 0;
             $count = filter_var($raw, FILTER_VALIDATE_INT);
             $minimum = max(0, (int)($option['min'] ?? 0));
             $maximum = min(100, (int)($option['max'] ?? 0));
             if ($count === false || $maximum < $minimum || $count < $minimum || $count > $maximum) { return false; }
+            $group = isset($option['conflict_group']) && is_string($option['conflict_group']) ? trim($option['conflict_group']) : '';
+            if ($count > 0 && $group !== '') {
+                if (isset($selected_groups[$group])) { return false; }
+                $selected_groups[$group] = true;
+            }
             $choices[$index] = $count;
         }
         return $choices;
@@ -482,7 +488,7 @@ final class LS_Muster {
             $options = self::entry_options($entry);
             if ($options) {
                 $out .= '<form class="ls-roster-config" method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_muster_unit"><input type="hidden" name="ls_operation" value="configure"><input type="hidden" name="ls_army_id" value="' . (int)$army->id . '"><input type="hidden" name="ls_entry_id" value="' . esc_attr($id) . '"><input type="hidden" name="ls_return" value="' . esc_attr($return) . '">' . wp_nonce_field('ls_muster_unit', '_wpnonce', true, false);
-                $out .= '<fieldset><legend>Quartermaster options (per unit)</legend>';
+                $out .= '<fieldset><legend>Quartermaster options (per unit)</legend><p class="ls-muted">Options in the same mutually exclusive group cannot both be selected. Leave a group blank when choices do not conflict.</p>';
                 foreach ($options as $index => $option) {
                     $min = max(0, (int)($option['min'] ?? 0));
                     $max = min(100, (int)($option['max'] ?? 0));
