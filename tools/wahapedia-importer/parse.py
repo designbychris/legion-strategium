@@ -125,33 +125,48 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     }
 
 def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Extract the explicit tooltip payloads used by Wahapedia's datasheet UI.
+
+    The companion export stores each payload in a span whose id starts with
+    ``tooltip_content``. Some payloads contain only a short label/table, while
+    others contain long rule text, links and nested formatting. Keep the full
+    flattened description and separately preserve linked references.
+    """
     soup = BeautifulSoup(html, "html.parser")
     records: list[dict[str, Any]] = []
-    seen = set()
-    # Tooltip exports are heading-led. Preserve the text between each heading and
-    # the next heading; additionally recognise explicitly named tooltip containers.
-    for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5"]):
-        title = clean(heading)
-        if not title: continue
-        chunks = []
-        for sib in heading.next_siblings:
-            if isinstance(sib, Tag) and sib.name in {"h1", "h2", "h3", "h4", "h5"}: break
-            if isinstance(sib, Tag):
-                txt = clean(sib)
-                if txt: chunks.append(txt)
-            elif str(sib).strip(): chunks.append(re.sub(r"\s+", " ", str(sib)).strip())
-        body = "\n".join(dict.fromkeys(chunks)).strip()
-        key = (title.casefold(), body)
-        if body and key not in seen:
-            seen.add(key); records.append({"name": title, "slug": slugify(title), "description": body, "source_type": "heading_block"})
-    for box in soup.select("[id][class*=tooltip], [data-tooltip]"):
-        title = box.get("title") or box.get("data-tooltip-title") or box.get("id") or ""
-        body = clean(box)
-        key = (str(title).casefold(), body)
-        if title and body and key not in seen:
-            seen.add(key); records.append({"name": str(title), "slug": slugify(str(title)), "description": body, "source_type": "tooltip_container"})
+    seen_ids: set[str] = set()
+    for box in soup.select('[id^="tooltip_content"]'):
+        tooltip_id = str(box.get("id", "")).strip()
+        if not tooltip_id or tooltip_id in seen_ids:
+            continue
+        seen_ids.add(tooltip_id)
+        heading = box.select_one(".tooltip_header")
+        title = clean(heading) if heading else ""
+        # Some compact tooltips have no header; use the first meaningful bold
+        # label, then the linked anchor fragment as a final fallback.
+        if not title:
+            first_bold = box.find(["b", "strong"])
+            title = clean(first_bold) if first_bold else ""
+        links = []
+        for anchor in box.find_all("a", href=True):
+            href = str(anchor.get("href", "")).strip()
+            label = clean(anchor)
+            if href:
+                links.append({"text": label, "href": href})
+        description = clean(box)
+        if not title:
+            title = tooltip_id
+        records.append({
+            "source_id": tooltip_id,
+            "name": title,
+            "slug": slugify(title),
+            "description": description,
+            "links": links,
+            "source_type": "tooltip_content",
+        })
     warnings = []
-    if not records: warnings.append("no_tooltip_records_recognised_check_source_markup")
+    if not records:
+        warnings.append("no_tooltip_content_blocks_found_check_source_markup")
     return records, warnings
 
 def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, Any]:

@@ -31,14 +31,19 @@ class ParserTests(unittest.TestCase):
         self.assertEqual('24', weapon['items'][0]['profile']['r'])
         self.assertEqual('Breaching (6+)', weapon['items'][0]['profile']['special_rules'])
 
-    def test_tooltip_heading_block_preserves_description(self):
-        records, warnings = parse.parse_tooltips('<h2>Deep Strike</h2><p>Deploy from reserves.</p><h2>Bulky</h2><p>Counts as two models.</p>')
-        self.assertEqual(2, len(records))
-        self.assertIn('Deploy from reserves.', records[0]['description'])
+    def test_tooltip_content_span_extracts_title_body_and_links(self):
+        html = '''<div class="tooltip_templates"><span id="tooltip_content00001"><div class="tooltip_header">Deep Strike</div><p>Units may enter play.</p><a href="/rules/#Deep-Strike">Deep Strike rules</a></span></div>'''
+        records, warnings = parse.parse_tooltips(html)
         self.assertEqual([], warnings)
+        self.assertEqual(1, len(records))
+        self.assertEqual('tooltip_content00001', records[0]['source_id'])
+        self.assertEqual('Deep Strike', records[0]['name'])
+        self.assertIn('Units may enter play.', records[0]['description'])
+        self.assertEqual('/rules/#Deep-Strike', records[0]['links'][0]['href'])
 
     def test_slug_is_stable_and_unicode_safe(self):
         self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
+
 
 if __name__ == '__main__':
     unittest.main()
