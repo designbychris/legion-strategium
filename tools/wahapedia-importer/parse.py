@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from bs4 import BeautifulSoup, Tag
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
 PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
 PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
@@ -95,19 +95,56 @@ def parse_profiles(table: Tag) -> list[dict[str, Any]]:
     return profiles
 
 def parse_weapon_table(table: Tag) -> dict[str, Any] | None:
+    """Parse weapon tables, retaining parent names and named firing modes."""
     rows = [cells(r) for r in table.find_all("tr")]
     rows = [r for r in rows if r]
-    if len(rows) < 3: return None
+    if len(rows) < 3:
+        return None
     kind = rows[0][0].strip()
-    if kind not in ("Ranged Weapon", "Melee Weapon"): return None
+    if kind not in ("Ranged Weapon", "Melee Weapon"):
+        return None
     headers = rows[1]
-    result = []
+    items: list[dict[str, Any]] = []
+    parent_label = ""
+    pending_mode = ""
+    last_label = ""
     for row in rows[2:]:
-        if len(row) < 2: continue
-        # Source tables may have a name-only row followed by its profile row.
-        if len(row) == 1: continue
-        result.append({"name": row[0], "profile": {h.casefold().replace(" ", "_"): v for h,v in zip(headers[1:], row[1:]) if h and v}})
-    return {"kind": "ranged" if kind == "Ranged Weapon" else "melee", "items": result}
+        if len(row) == 1:
+            label = row[0].strip()
+            if not label:
+                continue
+            if label == last_label:
+                continue
+            last_label = label
+            if label.startswith("- "):
+                pending_mode = label[2:].strip()
+            else:
+                parent_label = label
+                pending_mode = ""
+            continue
+        if len(row) < 2:
+            continue
+        profile_name = row[0].strip()
+        if not profile_name:
+            continue
+        if profile_name.startswith("- "):
+            mode_name = profile_name[2:].strip()
+            weapon_name = parent_label or mode_name
+        else:
+            mode_name = pending_mode or (profile_name if parent_label and parent_label != profile_name else "")
+            weapon_name = parent_label if mode_name else profile_name
+        profile = {
+            h.casefold().replace(" ", "_"): v
+            for h, v in zip(headers[1:], row[1:]) if h and v
+        }
+        items.append({"name": weapon_name, "profile_name": mode_name,
+                      "profile": profile, "source_row_name": profile_name})
+        pending_mode = ""
+        last_label = ""
+        if not mode_name:
+            parent_label = ""
+    return {"kind": "ranged" if kind == "Ranged Weapon" else "melee",
+            "headers": headers[1:], "items": items}
 
 def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     title = clean(node.select_one(".dsH2Header")) or f"Unnamed datasheet {index}"

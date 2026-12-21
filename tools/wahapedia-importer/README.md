@@ -62,3 +62,12 @@ The audit run against the supplied Legiones Astartes exports found:
 - Seven repeated tooltip-name groups. These are retained because the source uses generic labels (including Ranged Weapon, Melee Weapon and Filter); source IDs remain unique.
 
 The generated report is retained at `reports/legiones-astartes-audit.json`. The weapon-item count is the number of rows recognised by the current table parser, not a claim that every weapon mention across all datasheets is a standalone weapon record. Review of non-standard weapon layouts remains a normalisation-stage concern.
+
+
+### Weapon profile grouping (II.6A follow-up)
+
+Weapon table rows retain both the parent weapon name and the named profile/mode.
+For example, a weapon with `- Alpha-12` and `- Epsilon-415` firing profiles is
+represented as one parent weapon with two distinguishable profile entries.
+`source_row_name` is retained for traceability. This is an extraction structure
+only; it does not infer upgrade choices or model availability.

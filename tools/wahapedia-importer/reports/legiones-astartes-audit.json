@@ -73,5 +73,12 @@
     "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
     "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
     "The extraction audit checks structure and references, not the correctness of game rules or points values."
-  ]
+  ],
+  "weapon_profile_grouping": {
+    "weapon_profile_rows": 187,
+    "named_mode_rows": 66,
+    "standalone_profile_rows": 121,
+    "distinct_parent_weapon_names_within_datasheets": 166,
+    "note": "Counts describe profile rows, not guaranteed unique physical weapons. Names are scoped to their source datasheet."
+  }
 }

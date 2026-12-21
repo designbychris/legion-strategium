@@ -60,5 +60,25 @@ class ParserTests(unittest.TestCase):
         self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
 
 
+    def test_weapon_table_preserves_parent_weapon_and_firing_modes(self):
+        html = """<table class="wTable">
+        <tr><td>Ranged Weapon</td></tr>
+        <tr><td>Ranged Weapon</td><td>R</td><td>FP</td><td>RS</td><td>AP</td><td>D</td><td>Special Rules</td><td>Traits</td></tr>
+        <tr><td>The Medusan Carapace</td></tr>
+        <tr><td>The Medusan Carapace</td></tr>
+        <tr><td>- Alpha-12</td></tr>
+        <tr><td>- Alpha-12</td><td>18</td><td>2</td><td>7</td><td>4</td><td>1</td><td>Breaching (4+)</td><td>Plasma</td></tr>
+        <tr><td>- Epsilon-415</td></tr>
+        <tr><td>- Epsilon-415</td><td>18</td><td>2</td><td>6</td><td>3</td><td>1</td><td>Shock (Pinned)</td><td>Graviton</td></tr>
+        </table>"""
+        soup = BeautifulSoup(html, "html.parser")
+        weapon = parse.parse_weapon_table(soup.table)
+        self.assertEqual(2, len(weapon["items"]))
+        self.assertEqual("The Medusan Carapace", weapon["items"][0]["name"])
+        self.assertEqual("Alpha-12", weapon["items"][0]["profile_name"])
+        self.assertEqual("Epsilon-415", weapon["items"][1]["profile_name"])
+        self.assertEqual("7", weapon["items"][0]["profile"]["rs"])
+
+
 if __name__ == '__main__':
     unittest.main()
