@@ -36,3 +36,29 @@ This tool is for parsing source files supplied by the operator. Confirm the sour
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Extraction audit (II.6A)
+
+After generating the extraction JSON, run the structural audit:
+
+```bash
+python audit.py --input /path/to/legiones-astartes-extracted.json \\
+  --out /path/to/legiones-astartes-audit.json
+```
+
+The audit reports model-profile types, weapon-table and weapon-item counts, battlefield-role coverage, duplicate names/slugs/source IDs, and unresolved tooltip references. Duplicate tooltip names are not automatically errors: generic labels can legitimately recur, so the source tooltip ID remains the stable identity. The audit is structural and does not certify rules or points accuracy.
+
+Vehicle and emplacement profile tables are parsed separately from infantry/model characteristic tables. Their armour and hull-point fields are retained under distinct keys rather than being forced into infantry characteristics.
+
+### Baseline audit of the supplied exports
+
+The audit run against the supplied Legiones Astartes exports found:
+
+- 330 datasheets, each with at least one parsed profile.
+- 469 profile entries: 428 infantry/model profiles and 41 vehicle profiles.
+- 166 recognised weapon profile tables (67 ranged, 99 melee), containing 187 parsed weapon items.
+- 891 tooltip payloads and 863 distinct numeric tooltip references from datasheets, with no unresolved numeric tooltip references.
+- No duplicate datasheet names, datasheet slugs, datasheet anchor IDs, or tooltip source IDs.
+- Seven repeated tooltip-name groups. These are retained because the source uses generic labels (including Ranged Weapon, Melee Weapon and Filter); source IDs remain unique.
+
+The generated report is retained at `reports/legiones-astartes-audit.json`. The weapon-item count is the number of rows recognised by the current table parser, not a claim that every weapon mention across all datasheets is a standalone weapon record. Review of non-standard weapon layouts remains a normalisation-stage concern.

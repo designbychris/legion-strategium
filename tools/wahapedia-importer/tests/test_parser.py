@@ -41,6 +41,21 @@ class ParserTests(unittest.TestCase):
         self.assertIn('Units may enter play.', records[0]['description'])
         self.assertEqual('/rules/#Deep-Strike', records[0]['links'][0]['href'])
 
+
+    def test_vehicle_profile_table_is_parsed_without_inventing_infantry_stats(self):
+        html = """<table class="wTable dsProfile"><tr><td>Armour</td><td>Transport Capacity</td></tr>
+        <tr><td>M</td><td>BS</td><td>Front</td><td>Side</td><td>Rear</td><td>HP</td></tr>
+        <tr><td>Rhino (⌀Use model)</td></tr>
+        <tr><td>Rhino (⌀Use model)</td><td>12</td><td>4</td><td>12</td><td>11</td><td>10</td><td>5</td></tr></table>"""
+        soup = BeautifulSoup(html, 'html.parser')
+        profiles = parse.parse_profiles(soup.table)
+        self.assertEqual(1, len(profiles))
+        self.assertEqual('vehicle', profiles[0]['profile_type'])
+        self.assertEqual('12', profiles[0]['characteristics']['movement'])
+        self.assertEqual('12', profiles[0]['characteristics']['front_armour'])
+        self.assertEqual('5', profiles[0]['characteristics']['hull_points'])
+        self.assertNotIn('weapon_skill', profiles[0]['characteristics'])
+
     def test_slug_is_stable_and_unicode_safe(self):
         self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from bs4 import BeautifulSoup, Tag
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
 PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
 PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
@@ -40,7 +40,34 @@ def parse_profiles(table: Tag) -> list[dict[str, Any]]:
         if "M" in row and "WS" in row and "BS" in row:
             header = row
             break
-    if not header: return []
+    if not header:
+        # Vehicle and emplacement profiles use a different characteristic set.
+        vehicle_header = next((r for r in rows if all(k in r for k in ("M", "BS", "Front", "Side", "Rear", "HP"))), None)
+        if not vehicle_header:
+            return []
+        keys = ["movement" if x == "M" else "ballistic_skill" if x == "BS" else
+                "front_armour" if x == "Front" else "side_armour" if x == "Side" else
+                "rear_armour" if x == "Rear" else "hull_points" if x == "HP" else None
+                for x in vehicle_header]
+        profiles = []
+        data_rows = rows[rows.index(vehicle_header)+1:]
+        i = 0
+        while i < len(data_rows):
+            row = data_rows[i]
+            if not row:
+                i += 1
+                continue
+            name = row[0]
+            if len(row) == 1 and i + 1 < len(data_rows) and data_rows[i+1][0] == name:
+                values = data_rows[i+1][1:]
+                i += 2
+            else:
+                values = row[1:]
+                i += 1
+            stats = {k: v for k, v in zip(keys, values) if k and v}
+            if name and stats:
+                profiles.append({"name": name, "characteristics": stats, "profile_type": "vehicle"})
+        return profiles
     # The source splits the four mental characteristics into a preceding header/data row.
     keys = [PROFILE_LABELS.get(x.upper()) for x in header if x]
     profiles = []
@@ -105,23 +132,30 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
             if txt:
                 sections.setdefault(label.casefold().replace(" ", "_"), []).append(txt)
     profile_tables = node.select("table.wTable.dsProfile")
+    model_profiles = [p for table in profile_tables for p in parse_profiles(table)]
     weapon_tables = [w for t in node.select("table.wTable:not(.dsProfile)") if (w := parse_weapon_table(t))]
     options_nodes = node.select(".Columns2.dsProfile")
     options = [clean(x) for x in options_nodes if clean(x)]
+    tooltip_references = sorted({str(el.get("data-tooltip-content", "")).lstrip("#") for el in node.select("[data-tooltip-content]") if str(el.get("data-tooltip-content", "")).strip()})
+    source_anchor = node.find_previous_sibling("a", id=True)
+    source_id = str(source_anchor.get("id", "") if source_anchor else "")
     return {
-        "source_id": node.get("data-f", ""),
+        "source_id": source_id,
+        "faction_source_id": str(node.get("data-f", "")),
         "slug": slugify(title), "name": title,
         "subtitle": clean(node.select_one(".dsAddName")),
         "battlefield_role": clean(role_node.get("title")) if role_node else "",
         "points": int(match.group(1).replace(",", "")) if match else None,
         "points_source_text": points_text,
         "composition_source_text": composition,
-        "model_profiles": [p for table in profile_tables for p in parse_profiles(table)],
+        "model_profiles": model_profiles,
+        "profile_table_count": len(profile_tables),
+        "tooltip_references": tooltip_references,
         "sections": {k: list(dict.fromkeys(v)) for k,v in sections.items()},
         "weapon_profiles": weapon_tables,
         "options": options,
         "source_text": clean(node),
-        "warnings": (["base_points_not_parsed"] if not match else []) + (["no_model_profile_table_found"] if not profile_tables else [])
+        "warnings": (["base_points_not_parsed"] if not match else []) + (["no_model_profile_table_found"] if not profile_tables else []) + (["profile_tables_unparsed"] if profile_tables and not model_profiles else [])
     }
 
 def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
