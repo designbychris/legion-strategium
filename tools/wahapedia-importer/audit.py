@@ -31,6 +31,7 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
     option_entries = [e for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", [])]
     option_roles = collections.Counter(e.get("normalised", {}).get("entry_role", "not_normalised") for e in option_entries)
     equipment_lists = data.get("equipment_lists", [])
+    equipment_identities = data.get("equipment_identities", [])
     list_ids = {item.get("source_id") for item in equipment_lists}
     referenced_list_ids = {ref.get("source_id") for d in datasheets for ref in d.get("equipment_list_references", [])}
     datasheet_warnings = [
@@ -59,6 +60,11 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "datasheets_referencing_equipment_lists": sum(bool(d.get("equipment_list_references")) for d in datasheets),
             "resolved_equipment_list_references": len(referenced_list_ids),
             "unresolved_equipment_list_references": len(referenced_list_ids - list_ids),
+            "canonical_equipment_identities": len(equipment_identities),
+            "equipment_appearances": sum(x.get("appearance_count", 0) for x in equipment_identities),
+            "identities_with_multiple_appearances": sum(x.get("appearance_count", 0) > 1 for x in equipment_identities),
+            "identities_with_multiple_source_types": sum(len(x.get("source_types", [])) > 1 for x in equipment_identities),
+            "identities_with_multiple_profiles": sum(len(x.get("profiles", [])) > 1 for x in equipment_identities),
         },
         "duplicates": {
             "datasheet_names": duplicates([d.get("name", "") for d in datasheets]),
@@ -77,6 +83,7 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "The extraction audit checks structure and references, not the correctness of game rules or points values.",
             "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
             "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules.",
+            "Canonical equipment identities use conservative exact label normalisation; ranged and melee weapon names remain separate, and all source appearances are retained for review.",
         ],
     }
 

@@ -143,3 +143,23 @@ On the supplied exports, the parser identifies 10 named equipment lists with
 all 10 distinct list IDs referenced by datasheets resolve. This is a source
 structure result, not proof that every list is universally available: costs,
 footnotes and restrictions remain contextual and require later rule review.
+
+## Equipment identity audit
+
+The parser now emits `equipment_identities`, a conservative cross-reference layer
+for equipment appearances found in datasheet WARGEAR, OPTIONS, named equipment
+lists and weapon profile tables. Each identity has a deterministic `equipment_id`,
+canonical display name, source appearances, tooltip IDs, datasheet names and
+weapon profile names. Source appearances are never discarded.
+
+Identity matching normalises case, whitespace and punctuation only. Ranged and
+melee weapon labels remain separate. A generic equipment appearance with an exact
+matching label is attached to a weapon identity only when that label resolves to
+one weapon kind; if both ranged and melee forms exist, the generic appearance is
+kept separate rather than guessed. Weapon firing modes remain profile names under
+their parent weapon and are not treated as independent equipment identities.
+
+These IDs are importer/audit identifiers, not yet WordPress database IDs. They
+must be reviewed before being used as permanent Armoury records or enforcing
+army-building eligibility. The original source wording and tooltip references
+remain authoritative.

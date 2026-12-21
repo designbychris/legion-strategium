@@ -25,10 +25,23 @@
     "tooltips": 891,
     "datasheet_tooltip_references": 863,
     "unresolved_tooltip_references": 0,
-    "model_specific_wargear_entries": 50,
-    "unclassified_wargear_entries": 1178,
-    "model_specific_option_entries": 348,
-    "unclassified_option_entries": 1302
+    "option_entries": 1650,
+    "option_entry_roles": {
+      "alternative": 662,
+      "instruction": 549,
+      "unattached_entry": 439
+    },
+    "option_entries_with_costs": 1177,
+    "equipment_lists": 10,
+    "equipment_list_entries": 99,
+    "datasheets_referencing_equipment_lists": 181,
+    "resolved_equipment_list_references": 10,
+    "unresolved_equipment_list_references": 0,
+    "canonical_equipment_identities": 231,
+    "equipment_appearances": 965,
+    "identities_with_multiple_appearances": 59,
+    "identities_with_multiple_source_types": 20,
+    "identities_with_multiple_profiles": 14
   },
   "duplicates": {
     "datasheet_names": {},
@@ -76,7 +89,9 @@
   "review_notes": [
     "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
     "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
-    "Model-specific scope is assigned only when an entry explicitly contains a parsed model-profile label; unmatched entries remain unclassified, not assumed unit-wide or per-model.",
-    "The extraction audit checks structure and references, not the correctness of game rules or points values."
+    "The extraction audit checks structure and references, not the correctness of game rules or points values.",
+    "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
+    "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules.",
+    "Canonical equipment identities use conservative exact label normalisation; ranged and melee weapon names remain separate, and all source appearances are retained for review."
   ]
 }

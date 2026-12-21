@@ -382,6 +382,129 @@ def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
         warnings.append("no_tooltip_content_blocks_found_check_source_markup")
     return records, warnings
 
+
+def equipment_identity_key(name: str, kind: str = "equipment") -> str:
+    """Return a conservative identity key; preserve model/weapon mode variants separately."""
+    normal = re.sub(r"[^a-z0-9]+", " ", name.casefold()).strip()
+    normal = re.sub(r"\s+", " ", normal)
+    return f"{kind.casefold()}::{normal}" if normal else ""
+
+
+def build_equipment_identities(datasheets: list[dict[str, Any]], tooltips: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build canonical equipment identities from explicit source appearances.
+
+    Exact tooltip references are retained as provenance. Name-based grouping is
+    deliberately limited to exact, case/spacing/punctuation-normalised labels;
+    weapon modes remain profile data under their parent weapon identity.
+    """
+    tooltip_by_id = {str(t.get("source_id")): t for t in tooltips if t.get("source_id")}
+    candidates: list[dict[str, Any]] = []
+
+    def add(name: str, source_type: str, source_id: str = "", datasheet: str = "",
+            kind: str = "equipment", profile_name: str = "", source_text: str = "") -> None:
+        name = re.sub(r"\s+", " ", name or "").strip()
+        key = equipment_identity_key(name, kind)
+        if not key:
+            return
+        candidates.append({"key": key, "name": name, "kind": kind,
+                           "source_type": source_type, "source_id": source_id,
+                           "datasheet": datasheet, "profile_name": profile_name,
+                           "source_text": source_text})
+
+    # List entries and datasheet equipment references provide the strongest
+    # equipment-specific labels in the supplied source.
+    for d in datasheets:
+        ds_name = d.get("name", "")
+        for entry in d.get("wargear_entries", []):
+            refs = entry.get("tooltip_references", [])
+            if refs:
+                for ref in refs:
+                    tip = tooltip_by_id.get(str(ref).lstrip("#"))
+                    if tip and not tip.get("equipment_list") and tip.get("name", "").casefold() not in {"ranged weapon", "melee weapon"}:
+                        add(tip.get("name", ""), "datasheet_wargear", str(ref), ds_name, source_text=entry.get("text", ""))
+            else:
+                add(entry.get("text", ""), "datasheet_wargear", datasheet=ds_name, source_text=entry.get("text", ""))
+        for block in d.get("option_blocks", []):
+            for entry in block.get("entries", []):
+                refs = entry.get("tooltip_references", [])
+                if refs:
+                    for ref in refs:
+                        tip = tooltip_by_id.get(str(ref).lstrip("#"))
+                        if tip and not tip.get("equipment_list") and tip.get("name", "").casefold() not in {"ranged weapon", "melee weapon"}:
+                            add(tip.get("name", ""), "datasheet_option", str(ref), ds_name, source_text=entry.get("text", ""))
+        for table in d.get("weapon_profiles", []):
+            for item in table.get("items", []):
+                add(item.get("name", ""), "weapon_profile", datasheet=ds_name,
+                    kind=table.get("kind", "weapon"), profile_name=item.get("profile_name", ""),
+                    source_text=item.get("source_row_name", ""))
+
+    for equipment_list in []:
+        pass
+    # The list records are attached to tooltip records; exact child tooltip IDs
+    # connect these appearances to the same canonical name where available.
+    for tip in tooltips:
+        listing = tip.get("equipment_list")
+        if not listing:
+            continue
+        for entry in listing.get("entries", []):
+            refs = entry.get("tooltip_references", [])
+            if refs:
+                for ref in refs:
+                    child = tooltip_by_id.get(str(ref).lstrip("#"))
+                    if child and not child.get("equipment_list") and child.get("name", "").casefold() not in {"ranged weapon", "melee weapon"}:
+                        add(child.get("name", entry.get("name", "")), "equipment_list_entry", str(ref),
+                            kind="equipment", source_text=entry.get("source_text", ""))
+            else:
+                add(entry.get("name", ""), "equipment_list_entry", datasheet="",
+                    source_text=entry.get("source_text", ""))
+
+    # Where a generic equipment appearance has the exact same label as one
+    # weapon kind, attach it to that identity. If the label exists as both a
+    # ranged and melee weapon, keep the generic appearance separate rather
+    # than guessing which one it means.
+    specific_kinds: dict[str, set[str]] = {}
+    for candidate in candidates:
+        if candidate["kind"] in {"ranged", "melee"}:
+            label_key = re.sub(r"[^a-z0-9]+", " ", candidate["name"].casefold()).strip()
+            specific_kinds.setdefault(label_key, set()).add(candidate["kind"])
+    for candidate in candidates:
+        if candidate["kind"] == "equipment":
+            label_key = re.sub(r"[^a-z0-9]+", " ", candidate["name"].casefold()).strip()
+            kinds = specific_kinds.get(label_key, set())
+            if len(kinds) == 1:
+                candidate["kind"] = next(iter(kinds))
+                candidate["key"] = equipment_identity_key(candidate["name"], candidate["kind"])
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for candidate in candidates:
+        grouped.setdefault(candidate["key"], []).append(candidate)
+
+    identities: list[dict[str, Any]] = []
+    for key in sorted(grouped):
+        appearances = grouped[key]
+        display_names = sorted({a["name"] for a in appearances}, key=lambda x: (x.casefold(), x))
+        name = display_names[0]
+        # Stable ID derives from the conservative key, not input order.
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
+        identities.append({
+            "equipment_id": f"eq-{slugify(name)[:48]}-{digest}",
+            "canonical_name": name, "identity_key": key, "kind": appearances[0]["kind"],
+            "aliases": display_names,
+            "appearance_count": len(appearances),
+            "source_types": sorted({a["source_type"] for a in appearances}),
+            "datasheets": sorted({a["datasheet"] for a in appearances if a["datasheet"]}),
+            "source_tooltip_ids": sorted({a["source_id"] for a in appearances if a["source_id"]}),
+            "profiles": sorted({a["profile_name"] for a in appearances if a["profile_name"]}),
+            "appearances": appearances,
+        })
+    return {"identities": identities, "summary": {
+        "canonical_equipment_identities": len(identities),
+        "equipment_appearances": len(candidates),
+        "identities_with_multiple_appearances": sum(x["appearance_count"] > 1 for x in identities),
+        "identities_with_multiple_source_types": sum(len(x["source_types"]) > 1 for x in identities),
+        "identities_with_multiple_profiles": sum(len(x["profiles"]) > 1 for x in identities),
+    }}
+
 def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, Any]:
     raw = datasheet_path.read_bytes()
     soup = BeautifulSoup(raw, "html.parser")
@@ -414,6 +537,7 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
     resolved_list_refs = sorted({ref["source_id"] for d in datasheets
                                  for ref in d.get("equipment_list_references", [])})
     equipment_lists = [t["equipment_list"] for t in tooltips if t.get("equipment_list")]
+    equipment_identity_index = build_equipment_identities(datasheets, tooltips)
     return {
         "schema_version": "1.0.0", "parser_version": VERSION,
         "source": {"datasheets_url": SOURCE_URL, "datasheets_file": datasheet_path.name,
@@ -435,8 +559,11 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                     "equipment_lists": len(equipment_lists),
                     "equipment_list_entries": sum(len(x["entries"]) for x in equipment_lists),
                     "datasheets_referencing_equipment_lists": sum(bool(d.get("equipment_list_references")) for d in datasheets),
-                    "resolved_equipment_list_references": len(resolved_list_refs)},
+                    "resolved_equipment_list_references": len(resolved_list_refs),
+                    **equipment_identity_index["summary"]},
         "equipment_lists": equipment_lists,
+        "equipment_identities": equipment_identity_index["identities"],
+        "equipment_identity_summary": equipment_identity_index["summary"],
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 

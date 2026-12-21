@@ -156,6 +156,32 @@ class ParserTests(unittest.TestCase):
         self.assertEqual("tooltip_content00001", result["datasheets"][0]["equipment_list_references"][0]["source_id"])
         self.assertEqual(1, result["summary"]["resolved_equipment_list_references"])
 
+    def test_equipment_identity_groups_exact_names_across_source_contexts(self):
+        datasheets = [{
+            "name": "Test Squad",
+            "wargear_entries": [{"text": "Heavy bolter", "tooltip_references": ["tooltip_content00002"]}],
+            "option_blocks": [{"entries": [{"text": "May take a heavy bolter", "tooltip_references": ["tooltip_content00002"]}]}],
+            "weapon_profiles": [{"kind": "ranged", "items": [{"name": "Heavy bolter", "profile_name": "", "profile": {"r": "36"}, "source_row_name": "Heavy bolter"}]}],
+        }]
+        tooltips = [{"source_id": "tooltip_content00002", "name": "Heavy bolter"}]
+        result = parse.build_equipment_identities(datasheets, tooltips)
+        self.assertEqual(1, len(result["identities"]))
+        identity = result["identities"][0]
+        self.assertEqual("Heavy bolter", identity["canonical_name"])
+        self.assertEqual(3, identity["appearance_count"])
+        self.assertEqual({"datasheet_wargear", "datasheet_option", "weapon_profile"}, set(identity["source_types"]))
+        self.assertTrue(identity["equipment_id"].startswith("eq-heavy-bolter-"))
+
+    def test_equipment_identity_keeps_different_weapon_kinds_separate(self):
+        result = parse.build_equipment_identities([], [])
+        self.assertEqual([], result["identities"])
+        datasheets = [{"name": "Test", "wargear_entries": [], "option_blocks": [],
+                       "weapon_profiles": [{"kind": "ranged", "items": [{"name": "Combat blade", "profile_name": "", "profile": {}, "source_row_name": "Combat blade"}]},
+                                           {"kind": "melee", "items": [{"name": "Combat blade", "profile_name": "", "profile": {}, "source_row_name": "Combat blade"}]}]}]
+        result = parse.build_equipment_identities(datasheets, [])
+        self.assertEqual(2, len(result["identities"]))
+        self.assertEqual({"ranged", "melee"}, {x["kind"] for x in result["identities"]})
+
 
 if __name__ == '__main__':
     unittest.main()
