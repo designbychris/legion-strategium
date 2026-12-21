@@ -46,6 +46,10 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "tooltips": len(tooltips),
             "datasheet_tooltip_references": len(referenced_ids),
             "unresolved_tooltip_references": len(missing_refs),
+            "model_specific_wargear_entries": sum(1 for d in datasheets for e in d.get("wargear_entries", []) if e.get("model_scope") == "model_specific"),
+            "unclassified_wargear_entries": sum(1 for d in datasheets for e in d.get("wargear_entries", []) if e.get("model_scope") != "model_specific"),
+            "model_specific_option_entries": sum(1 for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", []) if e.get("model_scope") == "model_specific"),
+            "unclassified_option_entries": sum(1 for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", []) if e.get("model_scope") != "model_specific"),
         },
         "duplicates": {
             "datasheet_names": duplicates([d.get("name", "") for d in datasheets]),
@@ -61,6 +65,7 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
         "review_notes": [
             "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
             "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
+            "Model-specific scope is assigned only when an entry explicitly contains a parsed model-profile label; unmatched entries remain unclassified, not assumed unit-wide or per-model.",
             "The extraction audit checks structure and references, not the correctness of game rules or points values.",
         ],
     }

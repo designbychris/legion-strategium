@@ -96,3 +96,19 @@ item, while other choices span multiple adjacent list items. The parser keeps
 these verbatim and does not yet infer model-level ownership, mandatory versus
 optional status, replacement groups, list references, or eligibility rules.
 Those relationships require a separate reviewed normalisation pass.
+
+### Model-level equipment mapping audit
+
+The parser also derives a conservative `model_scope` annotation for each WARGEAR
+and OPTIONS list entry. It matches exact model-profile labels found in the same
+datasheet (ignoring the parenthesised base-size suffix). Entries with an explicit
+model-name match are marked `model_specific` and include
+`matched_model_profiles`. All other entries are marked
+`not_explicitly_model_scoped`.
+
+This is deliberately not a claim that unmatched equipment is shared by every
+model, nor that it is automatically assigned to a particular model. Wording such
+as “Any Model”, “one Veteran for every five Models”, or unit-wide default
+wargear remains available in the original source text for a later rules-aware
+interpretation. Where one profile label contains another (for example, “Veteran
+Sergeant” and “Veteran”), the most specific matching label is retained.

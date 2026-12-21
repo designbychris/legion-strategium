@@ -162,6 +162,30 @@ def parse_source_list_items(container: Tag | None) -> list[dict[str, Any]]:
     return entries
 
 
+def model_profile_label(profile: dict[str, Any]) -> str:
+    """Return the model label without the source's base-size suffix."""
+    return re.sub(r"\s*\(.*$", "", str(profile.get("name", ""))).strip()
+
+def annotate_model_scope(entries: list[dict[str, Any]], profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach only explicit model-name matches; never infer shared/per-model rules."""
+    labels = list(dict.fromkeys(label for label in (model_profile_label(p) for p in profiles) if label))
+    annotated = []
+    for entry in entries:
+        text = str(entry.get("text", ""))
+        matched = [label for label in labels if re.search(r"(?<![A-Za-z0-9])" + re.escape(label) + r"(?![A-Za-z0-9])", text, re.I)]
+        # Prefer the most specific profile label where one label contains another
+        # (e.g. Veteran Sergeant versus Veteran).
+        matched = [label for label in matched if not any(
+            label.casefold() != other.casefold() and
+            re.search(r"(?<![A-Za-z0-9])" + re.escape(label) + r"(?![A-Za-z0-9])", other, re.I)
+            for other in matched
+        )]
+        item = dict(entry)
+        item["model_scope"] = "model_specific" if matched else "not_explicitly_model_scoped"
+        item["matched_model_profiles"] = matched
+        annotated.append(item)
+    return annotated
+
 def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     title = clean(node.select_one(".dsH2Header")) or f"Unnamed datasheet {index}"
     points_text = clean(node.select_one(".dsH2Last"))
@@ -195,6 +219,12 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     option_blocks = [{"source_index": i, "text": clean(block),
                       "entries": parse_source_list_items(block)}
                      for i, block in enumerate(options_nodes, start=1) if clean(block)]
+    # Match only exact model-profile labels appearing in source wording. Unmatched
+    # entries remain explicitly unclassified; they are not assumed to be per-model
+    # or shared across the unit.
+    wargear_entries = annotate_model_scope(wargear_entries, model_profiles)
+    for block in option_blocks:
+        block["entries"] = annotate_model_scope(block["entries"], model_profiles)
     tooltip_references = sorted({str(el.get("data-tooltip-content", "")).lstrip("#") for el in node.select("[data-tooltip-content]") if str(el.get("data-tooltip-content", "")).strip()})
     source_anchor = node.find_previous_sibling("a", id=True)
     source_id = str(source_anchor.get("id", "") if source_anchor else "")
@@ -208,6 +238,7 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
         "points_source_text": points_text,
         "composition_source_text": composition,
         "model_profiles": model_profiles,
+        "model_profile_labels": list(dict.fromkeys(model_profile_label(p) for p in model_profiles if model_profile_label(p))),
         "profile_table_count": len(profile_tables),
         "tooltip_references": tooltip_references,
         "sections": {k: list(dict.fromkeys(v)) for k,v in sections.items()},
@@ -296,7 +327,11 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                     "datasheets_with_wargear_entries": sum(bool(d["wargear_entries"]) for d in datasheets),
                     "option_blocks": sum(len(d["option_blocks"]) for d in datasheets),
                     "option_entries": sum(len(b["entries"]) for d in datasheets for b in d["option_blocks"]),
-                    "datasheets_with_option_blocks": sum(bool(d["option_blocks"]) for d in datasheets)},
+                    "datasheets_with_option_blocks": sum(bool(d["option_blocks"]) for d in datasheets),
+                    "model_specific_wargear_entries": sum(1 for d in datasheets for e in d["wargear_entries"] if e.get("model_scope") == "model_specific"),
+                    "unclassified_wargear_entries": sum(1 for d in datasheets for e in d["wargear_entries"] if e.get("model_scope") != "model_specific"),
+                    "model_specific_option_entries": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("model_scope") == "model_specific"),
+                    "unclassified_option_entries": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("model_scope") != "model_specific")},
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 

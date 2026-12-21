@@ -1,0 +1,82 @@
+{
+  "audit_version": "1.0.0",
+  "source": {
+    "datasheets_url": "https://wahapedia.ru/heresy3/factions/legiones-astartes/",
+    "datasheets_file": "data.txt",
+    "datasheets_sha256": "8421a9346d1caffa8c9599a3d59d8c9859a5edfa871885bd053b35eae4c9fb54",
+    "tooltips_file": "datasheets-tooltips.txt",
+    "tooltips_sha256": "a04b2fef4c91d9534dd328ce062f4618bca30d1e58e691df3a8c50663fee7774",
+    "note": "Extracted source material for review; not an official or endorsed export."
+  },
+  "counts": {
+    "datasheets": 330,
+    "datasheets_with_profiles": 330,
+    "model_profile_entries": 469,
+    "profile_types": {
+      "infantry": 428,
+      "vehicle": 41
+    },
+    "weapon_profile_tables": 166,
+    "weapon_items": 187,
+    "weapon_table_types": {
+      "melee": 99,
+      "ranged": 67
+    },
+    "tooltips": 891,
+    "datasheet_tooltip_references": 863,
+    "unresolved_tooltip_references": 0,
+    "model_specific_wargear_entries": 50,
+    "unclassified_wargear_entries": 1178,
+    "model_specific_option_entries": 348,
+    "unclassified_option_entries": 1302
+  },
+  "duplicates": {
+    "datasheet_names": {},
+    "datasheet_slugs": {},
+    "datasheet_source_ids": {},
+    "tooltip_names": {
+      "Artel W": 5,
+      "Consul-Delegatus": 2,
+      "Filter": 25,
+      "Medic (X)": 2,
+      "Melee Weapon": 171,
+      "Ranged Weapon": 254,
+      "Saving Throws": 2
+    },
+    "tooltip_slugs": {
+      "artel-w": 5,
+      "consul-delegatus": 2,
+      "filter": 25,
+      "medic-x": 2,
+      "melee-weapon": 171,
+      "ranged-weapon": 254,
+      "saving-throws": 2
+    },
+    "tooltip_source_ids": {}
+  },
+  "battlefield_roles": {
+    "Armour": 11,
+    "Command": 88,
+    "Elites": 38,
+    "Fast Attack": 8,
+    "Heavy Assault": 23,
+    "Heavy Transport": 7,
+    "High Command": 35,
+    "Lords of War": 11,
+    "Recon": 10,
+    "Retinue": 24,
+    "Support": 14,
+    "Transport": 3,
+    "Troops": 26,
+    "War Engine": 11,
+    "Warlord": 21
+  },
+  "missing_tooltip_references": [],
+  "datasheet_warnings": [],
+  "review_notes": [
+    "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
+    "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
+    "Model-specific scope is assigned only when an entry explicitly contains a parsed model-profile label; unmatched entries remain unclassified, not assumed unit-wide or per-model.",
+    "The extraction audit checks structure and references, not the correctness of game rules or points values."
+  ]
+}
