@@ -56,6 +56,24 @@ class ParserTests(unittest.TestCase):
         self.assertEqual('5', profiles[0]['characteristics']['hull_points'])
         self.assertNotIn('weapon_skill', profiles[0]['characteristics'])
 
+    def test_datasheet_preserves_wargear_and_option_list_entries_with_tooltip_refs(self):
+        html = """<div class="datasheet">
+        <div class="dsH2Header">Test Praetor</div>
+        <div class="dsHeader">WARGEAR:</div>
+        <div class="dsAbility"><ul class="dsList"><li><span data-tooltip-content="#tooltip_content00011">Bolt pistol</span></li><li>Frag grenades</li></ul></div>
+        <div class="dsHeader">OPTIONS:</div>
+        <div class="Columns2 dsProfile"><div><ul><li>Exchange its bolt pistol for a plasma pistol.</li><li><span data-tooltip-content="#tooltip_content00012">Melta bombs</span> +5 Points.</li></ul></div></div>
+        </div>"""
+        soup = BeautifulSoup(html, "html.parser")
+        result = parse.parse_datasheet(soup.select_one("div.datasheet"), 1)
+        self.assertEqual(["Bolt pistol", "Frag grenades"],
+                         [x["text"] for x in result["wargear_entries"]])
+        self.assertEqual(["tooltip_content00011"],
+                         result["wargear_entries"][0]["tooltip_references"])
+        self.assertEqual(2, len(result["option_blocks"][0]["entries"]))
+        self.assertEqual(["tooltip_content00012"],
+                         result["option_blocks"][0]["entries"][1]["tooltip_references"])
+
     def test_slug_is_stable_and_unicode_safe(self):
         self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
 

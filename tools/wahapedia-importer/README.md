@@ -71,3 +71,28 @@ For example, a weapon with `- Alpha-12` and `- Epsilon-415` firing profiles is
 represented as one parent weapon with two distinguishable profile entries.
 `source_row_name` is retained for traceability. This is an extraction structure
 only; it does not infer upgrade choices or model availability.
+
+
+### Wargear and option relationship extraction (II.6A follow-up)
+
+The parser now preserves each WARGEAR list item and each OPTIONS block/list item
+as separate source records. Every entry retains its original flattened text,
+source position, and any linked tooltip IDs. This gives the next normalisation
+pass a reliable evidence trail for default equipment and upgrade wording without
+pretending that prose has already become validated selection logic.
+
+On the supplied export this found 1,228 WARGEAR entries across all 330
+datasheets, plus 249 OPTIONS blocks containing 1,650 list entries across 249
+datasheets. 1,223 WARGEAR entries and 1,514 option entries contain tooltip
+references; the combined 480 distinct referenced tooltip IDs all resolve in the
+supplied tooltip export. Common repeated default entries include Frag grenades
+(195), Krak grenades (195), and Bolt pistol (153). Repetition is expected and
+should not be deduplicated across datasheets: availability and meaning are
+contextual to the datasheet/model.
+
+Important limitation: the source text often combines several choices,
+conditions, quantities, replacement clauses, and point costs in a single list
+item, while other choices span multiple adjacent list items. The parser keeps
+these verbatim and does not yet infer model-level ownership, mandatory versus
+optional status, replacement groups, list references, or eligibility rules.
+Those relationships require a separate reviewed normalisation pass.

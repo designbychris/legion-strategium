@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from bs4 import BeautifulSoup, Tag
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
 PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
 PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
@@ -146,6 +146,22 @@ def parse_weapon_table(table: Tag) -> dict[str, Any] | None:
     return {"kind": "ranged" if kind == "Ranged Weapon" else "melee",
             "headers": headers[1:], "items": items}
 
+def parse_source_list_items(container: Tag | None) -> list[dict[str, Any]]:
+    """Preserve list entries and tooltip links without interpreting game rules."""
+    if container is None:
+        return []
+    entries: list[dict[str, Any]] = []
+    for index, item in enumerate(container.select("li"), start=1):
+        text = clean(item)
+        if not text:
+            continue
+        refs = sorted({str(el.get("data-tooltip-content", "")).strip().lstrip("#")
+                       for el in item.select("[data-tooltip-content]")
+                       if str(el.get("data-tooltip-content", "")).strip()})
+        entries.append({"source_index": index, "text": text, "tooltip_references": refs})
+    return entries
+
+
 def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     title = clean(node.select_one(".dsH2Header")) or f"Unnamed datasheet {index}"
     points_text = clean(node.select_one(".dsH2Last"))
@@ -155,6 +171,7 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     composition = clean(composition_node)
     composition = re.sub(r"^UNIT COMPOSITION:\s*", "", composition, flags=re.I)
     sections: dict[str, list[str]] = {}
+    wargear_entries: list[dict[str, Any]] = []
     headers = node.select(".dsHeader")
     for h in headers:
         label = clean(h).rstrip(":").upper()
@@ -168,11 +185,16 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
             txt = clean(content_node)
             if txt:
                 sections.setdefault(label.casefold().replace(" ", "_"), []).append(txt)
+            if label == "WARGEAR":
+                wargear_entries.extend(parse_source_list_items(content_node))
     profile_tables = node.select("table.wTable.dsProfile")
     model_profiles = [p for table in profile_tables for p in parse_profiles(table)]
     weapon_tables = [w for t in node.select("table.wTable:not(.dsProfile)") if (w := parse_weapon_table(t))]
     options_nodes = node.select(".Columns2.dsProfile")
     options = [clean(x) for x in options_nodes if clean(x)]
+    option_blocks = [{"source_index": i, "text": clean(block),
+                      "entries": parse_source_list_items(block)}
+                     for i, block in enumerate(options_nodes, start=1) if clean(block)]
     tooltip_references = sorted({str(el.get("data-tooltip-content", "")).lstrip("#") for el in node.select("[data-tooltip-content]") if str(el.get("data-tooltip-content", "")).strip()})
     source_anchor = node.find_previous_sibling("a", id=True)
     source_id = str(source_anchor.get("id", "") if source_anchor else "")
@@ -189,8 +211,10 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
         "profile_table_count": len(profile_tables),
         "tooltip_references": tooltip_references,
         "sections": {k: list(dict.fromkeys(v)) for k,v in sections.items()},
+        "wargear_entries": wargear_entries,
         "weapon_profiles": weapon_tables,
         "options": options,
+        "option_blocks": option_blocks,
         "source_text": clean(node),
         "warnings": (["base_points_not_parsed"] if not match else []) + (["no_model_profile_table_found"] if not profile_tables else []) + (["profile_tables_unparsed"] if profile_tables and not model_profiles else [])
     }
@@ -267,7 +291,12 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                    "note": "Extracted source material for review; not an official or endorsed export."},
         "summary": {"datasheets": len(datasheets), "datasheets_with_profiles": sum(bool(d["model_profiles"]) for d in datasheets),
                     "weapon_tables": sum(len(d["weapon_profiles"]) for d in datasheets), "tooltips": len(tooltips),
-                    "datasheets_with_warnings": sum(bool(d["warnings"]) for d in datasheets)},
+                    "datasheets_with_warnings": sum(bool(d["warnings"]) for d in datasheets),
+                    "wargear_entries": sum(len(d["wargear_entries"]) for d in datasheets),
+                    "datasheets_with_wargear_entries": sum(bool(d["wargear_entries"]) for d in datasheets),
+                    "option_blocks": sum(len(d["option_blocks"]) for d in datasheets),
+                    "option_entries": sum(len(b["entries"]) for d in datasheets for b in d["option_blocks"]),
+                    "datasheets_with_option_blocks": sum(bool(d["option_blocks"]) for d in datasheets)},
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 
