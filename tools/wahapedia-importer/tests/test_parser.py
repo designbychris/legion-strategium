@@ -74,28 +74,6 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(["tooltip_content00012"],
                          result["option_blocks"][0]["entries"][1]["tooltip_references"])
 
-    def test_model_scope_matches_only_explicit_profile_names(self):
-        html = """<div class="datasheet"><div class="dsH2Header">Mounted Praetor</div>
-        <div class="dsHeader">WARGEAR</div><div><ul><li>Twin bolter (Outrider Praetor only)</li><li>Bolt pistol</li></ul></div>
-        <div class="dsHeader">OPTIONS</div><div class="Columns2 dsProfile"><ul><li>This Praetor on Scimitar Jetbike may exchange its heavy bolter.</li></ul></div>
-        <table class="wTable dsProfile"><tr><td></td><td>LD</td><td>CL</td><td>WP</td><td>IN</td></tr>
-        <tr><td></td><td>M</td><td>WS</td><td>BS</td><td>S</td><td>T</td><td>W</td><td>I</td><td>A</td><td>LD</td><td>CL</td><td>WP</td><td>IN</td><td>SAV</td><td>INV</td></tr>
-        <tr><td>Outrider Praetor (⌀75 x 25mm)</td><td>10</td><td>9</td><td>9</td><td>8</td></tr><tr><td>Outrider Praetor (⌀75 x 25mm)</td><td>14</td><td>6</td><td>5</td><td>4</td><td>4</td><td>5</td><td>5</td><td>5</td><td>10</td><td>9</td><td>9</td><td>8</td><td>2+</td><td>4+</td></tr>
-        <tr><td>Praetor on Scimitar Jetbike (⌀60mm)</td><td>10</td><td>9</td><td>9</td><td>9</td></tr><tr><td>Praetor on Scimitar Jetbike (⌀60mm)</td><td>16</td><td>6</td><td>5</td><td>4</td><td>4</td><td>5</td><td>5</td><td>5</td><td>10</td><td>9</td><td>9</td><td>9</td><td>2+</td><td>4+</td></tr></table></div>"""
-        soup = BeautifulSoup(html, "html.parser")
-        result = parse.parse_datasheet(soup.select_one("div.datasheet"), 1)
-        self.assertEqual("model_specific", result["wargear_entries"][0]["model_scope"])
-        self.assertEqual(["Outrider Praetor"], result["wargear_entries"][0]["matched_model_profiles"])
-        self.assertEqual("not_explicitly_model_scoped", result["wargear_entries"][1]["model_scope"])
-        option = result["option_blocks"][0]["entries"][0]
-        self.assertEqual(["Praetor on Scimitar Jetbike"], option["matched_model_profiles"])
-
-    def test_model_scope_prefers_longest_profile_label(self):
-        entries = [{"text": "The Veteran Sergeant may exchange its bolt pistol."}]
-        profiles = [{"name": "Veteran Sergeant (⌀32mm)"}, {"name": "Veteran (⌀32mm)"}]
-        mapped = parse.annotate_model_scope(entries, profiles)
-        self.assertEqual(["Veteran Sergeant"], mapped[0]["matched_model_profiles"])
-
     def test_slug_is_stable_and_unicode_safe(self):
         self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
 
@@ -118,6 +96,23 @@ class ParserTests(unittest.TestCase):
         self.assertEqual("Alpha-12", weapon["items"][0]["profile_name"])
         self.assertEqual("Epsilon-415", weapon["items"][1]["profile_name"])
         self.assertEqual("7", weapon["items"][0]["profile"]["rs"])
+
+
+    def test_option_normalisation_groups_choices_and_preserves_costs(self):
+        entries = [
+            {"source_index": 1, "text": "This Model may have its weapon exchanged for one of the following:", "tooltip_references": []},
+            {"source_index": 2, "text": "Volkite charger +10 Points", "tooltip_references": []},
+            {"source_index": 3, "text": "Plasma cannon Free", "tooltip_references": []},
+            {"source_index": 4, "text": "This Model may have melta bombs selected for it for +5 Points.", "tooltip_references": []},
+        ]
+        result = parse.normalise_option_entries(entries)
+        self.assertEqual("instruction", result[0]["normalised"]["entry_role"])
+        self.assertEqual("alternative", result[1]["normalised"]["entry_role"])
+        self.assertEqual(result[1]["normalised"]["choice_group"], result[2]["normalised"]["choice_group"])
+        self.assertEqual(10, result[1]["normalised"]["cost"]["value"])
+        self.assertEqual(0, result[2]["normalised"]["cost"]["value"])
+        self.assertEqual("instruction", result[3]["normalised"]["entry_role"])
+        self.assertTrue(result[3]["normalised"]["source_text_preserved"])
 
 
 if __name__ == '__main__':

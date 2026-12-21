@@ -28,6 +28,8 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
     role_counts = collections.Counter(d.get("battlefield_role") or "(missing)" for d in datasheets)
     weapon_kind_counts = collections.Counter(w.get("kind", "unknown") for w in weapon_tables)
     profile_type_counts = collections.Counter(p.get("profile_type", "infantry") for p in profiles)
+    option_entries = [e for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", [])]
+    option_roles = collections.Counter(e.get("normalised", {}).get("entry_role", "not_normalised") for e in option_entries)
     datasheet_warnings = [
         {"name": d.get("name", ""), "source_id": d.get("source_id", ""), "warnings": d.get("warnings", [])}
         for d in datasheets if d.get("warnings")
@@ -46,10 +48,9 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "tooltips": len(tooltips),
             "datasheet_tooltip_references": len(referenced_ids),
             "unresolved_tooltip_references": len(missing_refs),
-            "model_specific_wargear_entries": sum(1 for d in datasheets for e in d.get("wargear_entries", []) if e.get("model_scope") == "model_specific"),
-            "unclassified_wargear_entries": sum(1 for d in datasheets for e in d.get("wargear_entries", []) if e.get("model_scope") != "model_specific"),
-            "model_specific_option_entries": sum(1 for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", []) if e.get("model_scope") == "model_specific"),
-            "unclassified_option_entries": sum(1 for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", []) if e.get("model_scope") != "model_specific"),
+            "option_entries": len(option_entries),
+            "option_entry_roles": dict(sorted(option_roles.items())),
+            "option_entries_with_costs": sum(bool(e.get("normalised", {}).get("cost")) for e in option_entries),
         },
         "duplicates": {
             "datasheet_names": duplicates([d.get("name", "") for d in datasheets]),
@@ -65,8 +66,8 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
         "review_notes": [
             "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
             "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
-            "Model-specific scope is assigned only when an entry explicitly contains a parsed model-profile label; unmatched entries remain unclassified, not assumed unit-wide or per-model.",
             "The extraction audit checks structure and references, not the correctness of game rules or points values.",
+            "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
         ],
     }
 

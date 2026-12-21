@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from bs4 import BeautifulSoup, Tag
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
 PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
 PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
@@ -162,29 +162,60 @@ def parse_source_list_items(container: Tag | None) -> list[dict[str, Any]]:
     return entries
 
 
-def model_profile_label(profile: dict[str, Any]) -> str:
-    """Return the model label without the source's base-size suffix."""
-    return re.sub(r"\s*\(.*$", "", str(profile.get("name", ""))).strip()
 
-def annotate_model_scope(entries: list[dict[str, Any]], profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Attach only explicit model-name matches; never infer shared/per-model rules."""
-    labels = list(dict.fromkeys(label for label in (model_profile_label(p) for p in profiles) if label))
-    annotated = []
+def normalise_option_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add conservative structural hints to source option-list entries.
+
+    Original wording and tooltip references remain authoritative. These hints
+    organise obvious parent instructions and their listed alternatives; they do
+    not attempt to evaluate army-building legality.
+    """
+    result: list[dict[str, Any]] = []
+    active_group: int | None = None
+    next_group = 0
     for entry in entries:
-        text = str(entry.get("text", ""))
-        matched = [label for label in labels if re.search(r"(?<![A-Za-z0-9])" + re.escape(label) + r"(?![A-Za-z0-9])", text, re.I)]
-        # Prefer the most specific profile label where one label contains another
-        # (e.g. Veteran Sergeant versus Veteran).
-        matched = [label for label in matched if not any(
-            label.casefold() != other.casefold() and
-            re.search(r"(?<![A-Za-z0-9])" + re.escape(label) + r"(?![A-Za-z0-9])", other, re.I)
-            for other in matched
-        )]
-        item = dict(entry)
-        item["model_scope"] = "model_specific" if matched else "not_explicitly_model_scoped"
-        item["matched_model_profiles"] = matched
-        annotated.append(item)
-    return annotated
+        text = entry.get("text", "").strip()
+        lower = text.casefold()
+        starts_instruction = bool(re.match(
+            r"^(this model|this [\w’'-]+|any of this model|each of this model|one of this model|up to \w+|this unit|any model|each model|one model|the unit)",
+            lower))
+        cost_match = re.search(r"\b(Free|\+?\d[\d,]*\s+Points?)(\s+each)?\b", text, re.I)
+        cost = None
+        if cost_match:
+            raw_cost = cost_match.group(1)
+            cost = {"source_text": cost_match.group(0),
+                    "value": 0 if raw_cost.casefold() == "free" else int(re.sub(r"[^0-9]", "", raw_cost)),
+                    "unit": "points", "per_item": bool(cost_match.group(2))}
+        if starts_instruction:
+            next_group += 1
+            active_group = next_group if text.rstrip().endswith((':', ';')) or re.search(r"\b(one of the following|following|one item from|one of each)\b", lower) else None
+            role = "instruction"
+        elif active_group is not None:
+            role = "alternative"
+        else:
+            role = "unattached_entry"
+        if re.search(r"\bexchange(?:d)?\b", lower):
+            operation = "exchange"
+        elif re.search(r"\bselected for it|selected for its|selected for this model|selected for this unit|selected\b", lower):
+            operation = "select"
+        elif re.search(r"\bmust have\b", lower):
+            operation = "required_selection"
+        else:
+            operation = "unspecified"
+        quantity = None
+        quantity_match = re.search(r"\b(any|each|one|two|up to \w+|one of each|both|one pair|one item)\b", text, re.I)
+        if quantity_match:
+            quantity = quantity_match.group(0)
+        result.append({**entry, "normalised": {
+            "entry_role": role, "choice_group": active_group if role == "alternative" else None,
+            "operation_hint": operation, "cost": cost,
+            "quantity_phrase": quantity, "source_text_preserved": True
+        }})
+        # A new instruction without an explicit following list closes the prior group.
+        if starts_instruction and active_group is None:
+            continue
+    return result
+
 
 def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     title = clean(node.select_one(".dsH2Header")) or f"Unnamed datasheet {index}"
@@ -217,14 +248,8 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
     options_nodes = node.select(".Columns2.dsProfile")
     options = [clean(x) for x in options_nodes if clean(x)]
     option_blocks = [{"source_index": i, "text": clean(block),
-                      "entries": parse_source_list_items(block)}
+                      "entries": normalise_option_entries(parse_source_list_items(block))}
                      for i, block in enumerate(options_nodes, start=1) if clean(block)]
-    # Match only exact model-profile labels appearing in source wording. Unmatched
-    # entries remain explicitly unclassified; they are not assumed to be per-model
-    # or shared across the unit.
-    wargear_entries = annotate_model_scope(wargear_entries, model_profiles)
-    for block in option_blocks:
-        block["entries"] = annotate_model_scope(block["entries"], model_profiles)
     tooltip_references = sorted({str(el.get("data-tooltip-content", "")).lstrip("#") for el in node.select("[data-tooltip-content]") if str(el.get("data-tooltip-content", "")).strip()})
     source_anchor = node.find_previous_sibling("a", id=True)
     source_id = str(source_anchor.get("id", "") if source_anchor else "")
@@ -238,7 +263,6 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
         "points_source_text": points_text,
         "composition_source_text": composition,
         "model_profiles": model_profiles,
-        "model_profile_labels": list(dict.fromkeys(model_profile_label(p) for p in model_profiles if model_profile_label(p))),
         "profile_table_count": len(profile_tables),
         "tooltip_references": tooltip_references,
         "sections": {k: list(dict.fromkeys(v)) for k,v in sections.items()},
@@ -328,10 +352,9 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                     "option_blocks": sum(len(d["option_blocks"]) for d in datasheets),
                     "option_entries": sum(len(b["entries"]) for d in datasheets for b in d["option_blocks"]),
                     "datasheets_with_option_blocks": sum(bool(d["option_blocks"]) for d in datasheets),
-                    "model_specific_wargear_entries": sum(1 for d in datasheets for e in d["wargear_entries"] if e.get("model_scope") == "model_specific"),
-                    "unclassified_wargear_entries": sum(1 for d in datasheets for e in d["wargear_entries"] if e.get("model_scope") != "model_specific"),
-                    "model_specific_option_entries": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("model_scope") == "model_specific"),
-                    "unclassified_option_entries": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("model_scope") != "model_specific")},
+                    "normalised_option_instructions": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("entry_role") == "instruction"),
+                    "normalised_option_alternatives": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("entry_role") == "alternative"),
+                    "option_entries_with_costs": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("cost"))},
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 

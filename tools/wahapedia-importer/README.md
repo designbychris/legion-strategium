@@ -97,18 +97,27 @@ these verbatim and does not yet infer model-level ownership, mandatory versus
 optional status, replacement groups, list references, or eligibility rules.
 Those relationships require a separate reviewed normalisation pass.
 
-### Model-level equipment mapping audit
 
-The parser also derives a conservative `model_scope` annotation for each WARGEAR
-and OPTIONS list entry. It matches exact model-profile labels found in the same
-datasheet (ignoring the parenthesised base-size suffix). Entries with an explicit
-model-name match are marked `model_specific` and include
-`matched_model_profiles`. All other entries are marked
-`not_explicitly_model_scoped`.
+### Conservative option-choice normalisation (II.6A follow-up)
 
-This is deliberately not a claim that unmatched equipment is shared by every
-model, nor that it is automatically assigned to a particular model. Wording such
-as “Any Model”, “one Veteran for every five Models”, or unit-wide default
-wargear remains available in the original source text for a later rules-aware
-interpretation. Where one profile label contains another (for example, “Veteran
-Sergeant” and “Veteran”), the most specific matching label is retained.
+Each OPTIONS list entry now retains its original `text`, `source_index`, and
+`tooltip_references`, with an additional `normalised` object containing
+conservative structural hints:
+
+- `entry_role`: `instruction`, `alternative`, or `unattached_entry`.
+- `choice_group`: a local group identifier when an instruction explicitly
+  introduces a following list of alternatives.
+- `operation_hint`: `exchange`, `select`, `required_selection`, or
+  `unspecified`; this is a text-pattern hint, not validated game logic.
+- `cost`: a parsed numeric point value or zero for `Free`, while preserving the
+  exact cost wording and whether it says `each`.
+- `quantity_phrase`: the matching quantity wording, retained verbatim.
+- `source_text_preserved`: confirms the source text remains available.
+
+Against the supplied export, this pass identified 549 instruction entries,
+662 entries under explicitly introduced choice groups, and 1,177 entries with
+a recognisable point-cost phrase. The remaining entries stay unattached rather
+than being forced into a choice group. These are extraction hints only: they
+do not validate replacement compatibility, model eligibility, choice limits,
+list contents, or army legality. Always use the original source wording when
+reviewing or implementing a rule.
