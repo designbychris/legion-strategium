@@ -1,0 +1,44 @@
+import sys
+import unittest
+from pathlib import Path
+from bs4 import BeautifulSoup
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parse
+
+class ParserTests(unittest.TestCase):
+    def test_profile_parser_combines_split_characteristic_rows(self):
+        html = '''<table class="wTable dsProfile"><tr><td></td><td>LD</td><td>CL</td><td>WP</td><td>IN</td></tr>
+        <tr><td></td><td>M</td><td>WS</td><td>BS</td><td>S</td><td>T</td><td>W</td><td>I</td><td>A</td><td>LD</td><td>CL</td><td>WP</td><td>IN</td><td>SAV</td><td>INV</td></tr>
+        <tr><td>Praetor</td><td>8</td><td>8</td><td>8</td><td>8</td></tr>
+        <tr><td>Praetor</td><td>7</td><td>6</td><td>5</td><td>4</td><td>4</td><td>4</td><td>5</td><td>4</td><td>8</td><td>8</td><td>8</td><td>8</td><td>2+</td><td>5+</td></tr></table>'''
+        soup = BeautifulSoup(html, 'html.parser')
+        profiles = parse.parse_profiles(soup.table)
+        self.assertEqual(1, len(profiles))
+        stats = profiles[0]['characteristics']
+        self.assertEqual('7', stats['movement'])
+        self.assertEqual('8', stats['leadership'])
+        self.assertEqual('8', stats['intelligence'])
+        self.assertEqual('2+', stats['save'])
+        self.assertEqual('5+', stats['invulnerable_save'])
+
+    def test_weapon_table_recognises_ranged_profile(self):
+        html = '''<table class="wTable"><tr><td>Ranged Weapon</td></tr>
+        <tr><td>Ranged Weapon</td><td>R</td><td>FP</td><td>RS</td><td>AP</td><td>D</td><td>Special Rules</td><td>Traits</td></tr>
+        <tr><td>Banestrike Bolter</td><td>24</td><td>2</td><td>5</td><td>4</td><td>1</td><td>Breaching (6+)</td><td>Assault</td></tr></table>'''
+        soup = BeautifulSoup(html, 'html.parser')
+        weapon = parse.parse_weapon_table(soup.table)
+        self.assertEqual('ranged', weapon['kind'])
+        self.assertEqual('24', weapon['items'][0]['profile']['r'])
+        self.assertEqual('Breaching (6+)', weapon['items'][0]['profile']['special_rules'])
+
+    def test_tooltip_heading_block_preserves_description(self):
+        records, warnings = parse.parse_tooltips('<h2>Deep Strike</h2><p>Deploy from reserves.</p><h2>Bulky</h2><p>Counts as two models.</p>')
+        self.assertEqual(2, len(records))
+        self.assertIn('Deploy from reserves.', records[0]['description'])
+        self.assertEqual([], warnings)
+
+    def test_slug_is_stable_and_unicode_safe(self):
+        self.assertEqual('the-lions-sword', parse.slugify('The Lion’s Sword'))
+
+if __name__ == '__main__':
+    unittest.main()

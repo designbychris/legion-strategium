@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Extract a reviewable, loss-minimising JSON dataset from Wahapedia HTML exports.
+
+This is a source parser only: it does not write to WordPress or create LS records.
+Requires Python 3.9+ and beautifulsoup4.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+from bs4 import BeautifulSoup, Tag
+
+VERSION = "0.1.0"
+SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
+PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
+PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
+
+def clean(node: Any) -> str:
+    if node is None: return ""
+    if isinstance(node, str): return re.sub(r"\s+", " ", node).strip()
+    return re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip()
+
+def slugify(value: str) -> str:
+    value = value.casefold().replace("’", "").replace("'", "")
+    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
+    return value or "unnamed"
+
+def cells(row: Tag) -> list[str]:
+    return [clean(c) for c in row.find_all(["th", "td"], recursive=False)]
+
+def parse_profiles(table: Tag) -> list[dict[str, Any]]:
+    rows = [cells(r) for r in table.find_all("tr")]
+    rows = [r for r in rows if r]
+    header = None
+    for row in rows:
+        if "M" in row and "WS" in row and "BS" in row:
+            header = row
+            break
+    if not header: return []
+    # The source splits the four mental characteristics into a preceding header/data row.
+    keys = [PROFILE_LABELS.get(x.upper()) for x in header if x]
+    profiles = []
+    data_rows = rows[rows.index(header)+1:]
+    i = 0
+    while i < len(data_rows):
+        row = data_rows[i]
+        if not row: i += 1; continue
+        name = row[0]
+        values = row[1:]
+        # The first source row can carry LD/CL/WP/IN for the same model; merge it
+        # with the following row, which carries M through INV.
+        if len(values) <= 4 and i + 1 < len(data_rows) and data_rows[i+1][0] == name:
+            first_values = values
+            second_values = data_rows[i+1][1:]
+            stat_keys = [PROFILE_LABELS[k] for k in ("LD", "CL", "WP", "IN")]
+            stats = {k:v for k,v in zip(stat_keys, first_values) if v}
+            stats.update({k:v for k,v in zip(keys, second_values) if k and v})
+            i += 2
+        else:
+            stats = {k:v for k,v in zip(keys, values) if k and v}
+            i += 1
+        if name:
+            profiles.append({"name": name, "characteristics": stats})
+    return profiles
+
+def parse_weapon_table(table: Tag) -> dict[str, Any] | None:
+    rows = [cells(r) for r in table.find_all("tr")]
+    rows = [r for r in rows if r]
+    if len(rows) < 3: return None
+    kind = rows[0][0].strip()
+    if kind not in ("Ranged Weapon", "Melee Weapon"): return None
+    headers = rows[1]
+    result = []
+    for row in rows[2:]:
+        if len(row) < 2: continue
+        # Source tables may have a name-only row followed by its profile row.
+        if len(row) == 1: continue
+        result.append({"name": row[0], "profile": {h.casefold().replace(" ", "_"): v for h,v in zip(headers[1:], row[1:]) if h and v}})
+    return {"kind": "ranged" if kind == "Ranged Weapon" else "melee", "items": result}
+
+def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
+    title = clean(node.select_one(".dsH2Header")) or f"Unnamed datasheet {index}"
+    points_text = clean(node.select_one(".dsH2Last"))
+    match = re.search(r"(\d[\d,]*)\s*Points?", points_text, re.I)
+    role_node = node.select_one(".detSlot[title]")
+    composition_node = node.select_one(".dsHeader")
+    composition = clean(composition_node)
+    composition = re.sub(r"^UNIT COMPOSITION:\s*", "", composition, flags=re.I)
+    sections: dict[str, list[str]] = {}
+    headers = node.select(".dsHeader")
+    for h in headers:
+        label = clean(h).rstrip(":").upper()
+        if label not in {"WARGEAR", "TRAITS", "SPECIAL RULES", "TYPE", "OPTIONS"}:
+            continue
+        # The actual section content is the immediate following sibling. Do not
+        # walk onward: the datasheet's shared tooltip/description container can
+        # follow OPTIONS and contains unrelated content for the whole card.
+        content_node = h.find_next_sibling()
+        if content_node:
+            txt = clean(content_node)
+            if txt:
+                sections.setdefault(label.casefold().replace(" ", "_"), []).append(txt)
+    profile_tables = node.select("table.wTable.dsProfile")
+    weapon_tables = [w for t in node.select("table.wTable:not(.dsProfile)") if (w := parse_weapon_table(t))]
+    options_nodes = node.select(".Columns2.dsProfile")
+    options = [clean(x) for x in options_nodes if clean(x)]
+    return {
+        "source_id": node.get("data-f", ""),
+        "slug": slugify(title), "name": title,
+        "subtitle": clean(node.select_one(".dsAddName")),
+        "battlefield_role": clean(role_node.get("title")) if role_node else "",
+        "points": int(match.group(1).replace(",", "")) if match else None,
+        "points_source_text": points_text,
+        "composition_source_text": composition,
+        "model_profiles": [p for table in profile_tables for p in parse_profiles(table)],
+        "sections": {k: list(dict.fromkeys(v)) for k,v in sections.items()},
+        "weapon_profiles": weapon_tables,
+        "options": options,
+        "source_text": clean(node),
+        "warnings": (["base_points_not_parsed"] if not match else []) + (["no_model_profile_table_found"] if not profile_tables else [])
+    }
+
+def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
+    soup = BeautifulSoup(html, "html.parser")
+    records: list[dict[str, Any]] = []
+    seen = set()
+    # Tooltip exports are heading-led. Preserve the text between each heading and
+    # the next heading; additionally recognise explicitly named tooltip containers.
+    for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5"]):
+        title = clean(heading)
+        if not title: continue
+        chunks = []
+        for sib in heading.next_siblings:
+            if isinstance(sib, Tag) and sib.name in {"h1", "h2", "h3", "h4", "h5"}: break
+            if isinstance(sib, Tag):
+                txt = clean(sib)
+                if txt: chunks.append(txt)
+            elif str(sib).strip(): chunks.append(re.sub(r"\s+", " ", str(sib)).strip())
+        body = "\n".join(dict.fromkeys(chunks)).strip()
+        key = (title.casefold(), body)
+        if body and key not in seen:
+            seen.add(key); records.append({"name": title, "slug": slugify(title), "description": body, "source_type": "heading_block"})
+    for box in soup.select("[id][class*=tooltip], [data-tooltip]"):
+        title = box.get("title") or box.get("data-tooltip-title") or box.get("id") or ""
+        body = clean(box)
+        key = (str(title).casefold(), body)
+        if title and body and key not in seen:
+            seen.add(key); records.append({"name": str(title), "slug": slugify(str(title)), "description": body, "source_type": "tooltip_container"})
+    warnings = []
+    if not records: warnings.append("no_tooltip_records_recognised_check_source_markup")
+    return records, warnings
+
+def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, Any]:
+    raw = datasheet_path.read_bytes()
+    soup = BeautifulSoup(raw, "html.parser")
+    nodes = soup.select("div.datasheet")
+    datasheets = [parse_datasheet(n, i+1) for i,n in enumerate(nodes)]
+    warnings = []
+    if not nodes: warnings.append("no_datasheet_blocks_found")
+    duplicate_slugs = sorted({d["slug"] for d in datasheets if sum(x["slug"] == d["slug"] for x in datasheets) > 1})
+    if duplicate_slugs: warnings.append("duplicate_datasheet_slugs_require_disambiguation")
+    tooltips: list[dict[str, Any]] = []
+    if tooltip_path:
+        t_raw = tooltip_path.read_bytes()
+        tooltips, tw = parse_tooltips(t_raw.decode("utf-8", errors="replace"))
+        warnings.extend(tw)
+        tooltip_hash = hashlib.sha256(t_raw).hexdigest()
+    else:
+        warnings.append("tooltip_source_not_supplied")
+        tooltip_hash = None
+    return {
+        "schema_version": "1.0.0", "parser_version": VERSION,
+        "source": {"datasheets_url": SOURCE_URL, "datasheets_file": datasheet_path.name,
+                   "datasheets_sha256": hashlib.sha256(raw).hexdigest(),
+                   "tooltips_file": tooltip_path.name if tooltip_path else None,
+                   "tooltips_sha256": tooltip_hash,
+                   "note": "Extracted source material for review; not an official or endorsed export."},
+        "summary": {"datasheets": len(datasheets), "datasheets_with_profiles": sum(bool(d["model_profiles"]) for d in datasheets),
+                    "weapon_tables": sum(len(d["weapon_profiles"]) for d in datasheets), "tooltips": len(tooltips),
+                    "datasheets_with_warnings": sum(bool(d["warnings"]) for d in datasheets)},
+        "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
+    }
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--datasheets", required=True, type=Path, help="Path to datasheets HTML/TXT export")
+    ap.add_argument("--tooltips", type=Path, help="Path to datasheets-tooltips.html (optional)")
+    ap.add_argument("--out", required=True, type=Path, help="Output JSON path")
+    args = ap.parse_args()
+    if not args.datasheets.is_file(): ap.error(f"datasheets file not found: {args.datasheets}")
+    if args.tooltips and not args.tooltips.is_file(): ap.error(f"tooltips file not found: {args.tooltips}")
+    result = parse_files(args.datasheets, args.tooltips)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result["summary"], indent=2))
+    print(f"Warnings: {len(result['warnings'])} global; {result['summary']['datasheets_with_warnings']} datasheets")
+    print(f"Wrote {args.out}")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
