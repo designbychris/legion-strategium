@@ -115,5 +115,47 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(result[3]["normalised"]["source_text_preserved"])
 
 
+    def test_equipment_list_extracts_entries_costs_tooltips_and_footnotes(self):
+        html = """<span id="tooltip_content00964"><div class="tooltip_header">Legion Heavy Weapons</div>
+        <ul class="dsDash Pts"><li><span>- <span data-tooltip-content="#tooltip_content00148">Heavy bolter</span></span><div>+10 points</div></li>
+        <li><span>- <span data-tooltip-content="#tooltip_content00156">Shrapnel cannon</span><sup>1</sup></span><div>+15 points</div></li></ul>
+        <br/><sup>1</sup> This item can be selected for a Model with the Iron Warriors Trait.</span>"""
+        soup = BeautifulSoup(html, "html.parser")
+        result = parse.parse_equipment_list(soup.span)
+        self.assertEqual("Legion Heavy Weapons", result["name"])
+        self.assertEqual(2, len(result["entries"]))
+        self.assertEqual("Heavy bolter", result["entries"][0]["name"])
+        self.assertEqual(10, result["entries"][0]["cost"]["value"])
+        self.assertEqual(["tooltip_content00148"], result["entries"][0]["tooltip_references"])
+        self.assertEqual(["1"], result["entries"][1]["footnote_markers"])
+        self.assertIn("Iron Warriors Trait", result["footnotes"][0]["text"])
+
+    def test_tooltip_parser_attaches_structured_equipment_list(self):
+        html = """<span id="tooltip_content00001"><div class="tooltip_header">Legion Pistols</div>
+        <ul class="dsDash Pts"><li><span>- <span data-tooltip-content="#tooltip_content00002">Bolt pistol</span></span><div>Free</div></li></ul></span>"""
+        records, warnings = parse.parse_tooltips(html)
+        self.assertEqual([], warnings)
+        self.assertEqual(1, len(records))
+        self.assertEqual("Legion Pistols", records[0]["equipment_list"]["name"])
+        self.assertEqual(0, records[0]["equipment_list"]["entries"][0]["cost"]["value"])
+
+
+    def test_parse_files_resolves_datasheet_equipment_list_by_exact_tooltip_id(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            datasheets = root / "datasheets.html"
+            tooltips = root / "tooltips.html"
+            datasheets.write_text("""<div class="datasheet"><div class="dsH2Header">Test Squad</div>
+            <div class="dsHeader">WARGEAR:</div><div><ul><li><span data-tooltip-content="#tooltip_content00001">Legion Pistols</span></li></ul></div>
+            </div>""", encoding="utf-8")
+            tooltips.write_text("""<span id="tooltip_content00001"><div class="tooltip_header">Legion Pistols</div>
+            <ul class="dsDash Pts"><li><span>- <span data-tooltip-content="#tooltip_content00002">Bolt pistol</span></span><div>Free</div></li></ul></span>""", encoding="utf-8")
+            result = parse.parse_files(datasheets, tooltips)
+        self.assertEqual(1, len(result["equipment_lists"]))
+        self.assertEqual("tooltip_content00001", result["datasheets"][0]["equipment_list_references"][0]["source_id"])
+        self.assertEqual(1, result["summary"]["resolved_equipment_list_references"])
+
+
 if __name__ == '__main__':
     unittest.main()

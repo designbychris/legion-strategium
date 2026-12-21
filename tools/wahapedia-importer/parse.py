@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from bs4 import BeautifulSoup, Tag
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 SOURCE_URL = "https://wahapedia.ru/heresy3/factions/legiones-astartes/"
 PROFILE_KEYS = ["movement", "weapon_skill", "ballistic_skill", "strength", "toughness", "wounds", "initiative", "attacks", "leadership", "cool", "willpower", "intelligence", "save", "invulnerable_save"]
 PROFILE_LABELS = {"M":"movement", "WS":"weapon_skill", "BS":"ballistic_skill", "S":"strength", "T":"toughness", "W":"wounds", "I":"initiative", "A":"attacks", "LD":"leadership", "CL":"cool", "WP":"willpower", "IN":"intelligence", "SAV":"save", "INV":"invulnerable_save"}
@@ -274,6 +274,67 @@ def parse_datasheet(node: Tag, index: int) -> dict[str, Any]:
         "warnings": (["base_points_not_parsed"] if not match else []) + (["no_model_profile_table_found"] if not profile_tables else []) + (["profile_tables_unparsed"] if profile_tables and not model_profiles else [])
     }
 
+def parse_equipment_list(box: Tag) -> dict[str, Any] | None:
+    """Extract a named equipment list from the source tooltip markup.
+
+    Keep each list item, its tooltip identity, cost wording and footnote
+    markers. Footnote prose is retained verbatim and is not converted into
+    executable eligibility rules.
+    """
+    title_node = box.select_one(".tooltip_header")
+    title = clean(title_node) if title_node else ""
+    lists = box.select("ul.dsDash.Pts")
+    if not title or not lists:
+        return None
+
+    entries: list[dict[str, Any]] = []
+    for index, li in enumerate((li for ul in lists for li in ul.find_all("li", recursive=False)), start=1):
+        item_node = li.find("span", recursive=False) or li
+        linked = item_node.select_one("[data-tooltip-content]")
+        name = clean(linked) if linked else clean(item_node)
+        name = re.sub(r"^[-–—]\s*", "", name).strip()
+        cost_node = li.find("div", recursive=False)
+        cost_text = clean(cost_node)
+        cost_match = re.search(r"(Free|\+?\s*[\d,]+\s*points?)(?:\s+(each))?", cost_text, re.I)
+        cost = None
+        if cost_match:
+            raw = cost_match.group(1)
+            cost = {"source_text": cost_match.group(0),
+                    "value": 0 if raw.casefold() == "free" else int(re.sub(r"[^0-9]", "", raw)),
+                    "unit": "points", "per_item": bool(cost_match.group(2))}
+        footnote_markers = [clean(sup) for sup in li.find_all("sup") if clean(sup)]
+        refs = sorted({str(el.get("data-tooltip-content", "")).strip().lstrip("#")
+                       for el in li.select("[data-tooltip-content]")
+                       if str(el.get("data-tooltip-content", "")).strip()})
+        entries.append({"source_index": index, "name": name, "source_text": clean(li),
+                        "cost": cost, "tooltip_references": refs,
+                        "footnote_markers": footnote_markers})
+
+    if not entries:
+        return None
+
+    # Footnotes follow the list markup as superscript-led text. Preserve the
+    # complete tail text; structured marker-to-text matching is conservative.
+    footnotes: list[dict[str, str]] = []
+    for sup in box.find_all("sup"):
+        marker = clean(sup)
+        if not marker:
+            continue
+        chunks = []
+        for sibling in sup.next_siblings:
+            if isinstance(sibling, Tag) and sibling.name == "sup":
+                break
+            value = clean(sibling)
+            if value:
+                chunks.append(value)
+        if chunks:
+            footnotes.append({"marker": marker, "text": " ".join(chunks)})
+
+    return {"name": title, "slug": slugify(title), "source_id": str(box.get("id", "")),
+            "entries": entries, "footnotes": footnotes,
+            "source_text": clean(box), "source_type": "tooltip_equipment_list"}
+
+
 def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Extract the explicit tooltip payloads used by Wahapedia's datasheet UI.
 
@@ -306,6 +367,7 @@ def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
         description = clean(box)
         if not title:
             title = tooltip_id
+        equipment_list = parse_equipment_list(box)
         records.append({
             "source_id": tooltip_id,
             "name": title,
@@ -313,6 +375,7 @@ def parse_tooltips(html: str) -> tuple[list[dict[str, Any]], list[str]]:
             "description": description,
             "links": links,
             "source_type": "tooltip_content",
+            "equipment_list": equipment_list,
         })
     warnings = []
     if not records:
@@ -337,6 +400,20 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
     else:
         warnings.append("tooltip_source_not_supplied")
         tooltip_hash = None
+
+    # Resolve only explicit tooltip-ID references to parsed equipment-list
+    # payloads. Never infer a list from a similar name or prose mention.
+    lists_by_id = {t["source_id"]: t["equipment_list"] for t in tooltips
+                   if t.get("equipment_list") and t.get("source_id")}
+    for datasheet in datasheets:
+        refs = [str(ref).lstrip("#") for ref in datasheet.get("tooltip_references", [])]
+        datasheet["equipment_list_references"] = [
+            {"source_id": ref, "name": lists_by_id[ref]["name"], "slug": lists_by_id[ref]["slug"]}
+            for ref in refs if ref in lists_by_id
+        ]
+    resolved_list_refs = sorted({ref["source_id"] for d in datasheets
+                                 for ref in d.get("equipment_list_references", [])})
+    equipment_lists = [t["equipment_list"] for t in tooltips if t.get("equipment_list")]
     return {
         "schema_version": "1.0.0", "parser_version": VERSION,
         "source": {"datasheets_url": SOURCE_URL, "datasheets_file": datasheet_path.name,
@@ -354,7 +431,12 @@ def parse_files(datasheet_path: Path, tooltip_path: Path | None) -> dict[str, An
                     "datasheets_with_option_blocks": sum(bool(d["option_blocks"]) for d in datasheets),
                     "normalised_option_instructions": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("entry_role") == "instruction"),
                     "normalised_option_alternatives": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("entry_role") == "alternative"),
-                    "option_entries_with_costs": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("cost"))},
+                    "option_entries_with_costs": sum(1 for d in datasheets for b in d["option_blocks"] for e in b["entries"] if e.get("normalised", {}).get("cost")),
+                    "equipment_lists": len(equipment_lists),
+                    "equipment_list_entries": sum(len(x["entries"]) for x in equipment_lists),
+                    "datasheets_referencing_equipment_lists": sum(bool(d.get("equipment_list_references")) for d in datasheets),
+                    "resolved_equipment_list_references": len(resolved_list_refs)},
+        "equipment_lists": equipment_lists,
         "warnings": warnings, "datasheets": datasheets, "tooltips": tooltips
     }
 

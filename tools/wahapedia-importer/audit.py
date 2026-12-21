@@ -30,6 +30,9 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
     profile_type_counts = collections.Counter(p.get("profile_type", "infantry") for p in profiles)
     option_entries = [e for d in datasheets for b in d.get("option_blocks", []) for e in b.get("entries", [])]
     option_roles = collections.Counter(e.get("normalised", {}).get("entry_role", "not_normalised") for e in option_entries)
+    equipment_lists = data.get("equipment_lists", [])
+    list_ids = {item.get("source_id") for item in equipment_lists}
+    referenced_list_ids = {ref.get("source_id") for d in datasheets for ref in d.get("equipment_list_references", [])}
     datasheet_warnings = [
         {"name": d.get("name", ""), "source_id": d.get("source_id", ""), "warnings": d.get("warnings", [])}
         for d in datasheets if d.get("warnings")
@@ -51,6 +54,11 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "option_entries": len(option_entries),
             "option_entry_roles": dict(sorted(option_roles.items())),
             "option_entries_with_costs": sum(bool(e.get("normalised", {}).get("cost")) for e in option_entries),
+            "equipment_lists": len(equipment_lists),
+            "equipment_list_entries": sum(len(item.get("entries", [])) for item in equipment_lists),
+            "datasheets_referencing_equipment_lists": sum(bool(d.get("equipment_list_references")) for d in datasheets),
+            "resolved_equipment_list_references": len(referenced_list_ids),
+            "unresolved_equipment_list_references": len(referenced_list_ids - list_ids),
         },
         "duplicates": {
             "datasheet_names": duplicates([d.get("name", "") for d in datasheets]),
@@ -68,6 +76,7 @@ def build_audit(data: dict[str, Any]) -> dict[str, Any]:
             "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
             "The extraction audit checks structure and references, not the correctness of game rules or points values.",
             "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
+            "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules.",
         ],
     }
 

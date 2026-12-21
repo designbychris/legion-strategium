@@ -121,3 +121,25 @@ than being forced into a choice group. These are extraction hints only: they
 do not validate replacement compatibility, model eligibility, choice limits,
 list contents, or army legality. Always use the original source wording when
 reviewing or implementing a rule.
+
+### Equipment-list extraction and resolution (II.6A follow-up)
+
+Tooltip payloads that contain named `ul.dsDash.Pts` lists are now extracted as
+structured `equipment_lists`. Each list retains its tooltip source ID, name,
+ordered entries, original entry text, item tooltip references, point-cost
+wording and superscript footnote markers. Footnote prose is retained alongside
+the list as source text; faction/trait restrictions are not converted into
+validated eligibility logic.
+
+Datasheet references are connected to equipment lists only when their explicit
+`data-tooltip-content` ID exactly matches a parsed equipment-list tooltip ID.
+No fuzzy name matching or inferred prose references are used. Each datasheet
+receives an `equipment_list_references` array, and the top-level output includes
+a deduplicated `equipment_lists` collection. The audit reports list counts,
+entry counts, datasheet coverage and unresolved list IDs.
+
+On the supplied exports, the parser identifies 10 named equipment lists with
+99 entries. 181 datasheets explicitly reference one or more of those lists;
+all 10 distinct list IDs referenced by datasheets resolve. This is a source
+structure result, not proof that every list is universally available: costs,
+footnotes and restrictions remain contextual and require later rule review.

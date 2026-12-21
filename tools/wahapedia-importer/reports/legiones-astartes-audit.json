@@ -31,7 +31,12 @@
       "instruction": 549,
       "unattached_entry": 439
     },
-    "option_entries_with_costs": 1177
+    "option_entries_with_costs": 1177,
+    "equipment_lists": 10,
+    "equipment_list_entries": 99,
+    "datasheets_referencing_equipment_lists": 181,
+    "resolved_equipment_list_references": 10,
+    "unresolved_equipment_list_references": 0
   },
   "duplicates": {
     "datasheet_names": {},
@@ -80,6 +85,7 @@
     "Repeated tooltip names can be legitimate when the source reuses generic labels such as Ranged Weapon or Filter; retain source IDs as identity.",
     "Unresolved tooltip references should be reviewed before normalisation; they are not silently discarded.",
     "The extraction audit checks structure and references, not the correctness of game rules or points values.",
-    "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative."
+    "Option roles, choice groups, operations, quantities and costs are conservative text-derived hints; original source wording remains authoritative.",
+    "Equipment-list references are resolved only through exact source tooltip IDs. List costs and footnotes are preserved as source evidence, not validated army-builder rules."
   ]
 }
