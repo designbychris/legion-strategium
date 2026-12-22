@@ -4,6 +4,7 @@ final class LS_Plugin {
     public static function boot(): void {
         add_action('admin_init', array(__CLASS__, 'upgrade_schema'));
         add_action('admin_post_ls_import_prepare_draft', array('LS_Import_Readiness', 'prepare_draft_release'));
+        add_action('admin_post_ls_import_set_target', array('LS_Import_Readiness', 'set_import_target'));
         LS_Accounts::boot();
         LS_Armoury::boot();
         LS_Muster::boot();

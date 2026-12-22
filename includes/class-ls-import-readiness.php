@@ -282,6 +282,88 @@ final class LS_Import_Readiness {
         );
     }
 
+    /** Pure target-state decision used by persistence and tests. */
+    public static function target_state(int $target_id, string $release_status, bool $locked = false): array {
+        if ($target_id < 1) {
+            return array('valid' => false, 'locked' => false, 'target_id' => 0, 'reason' => 'No import target is selected.');
+        }
+        if (strtolower(trim($release_status)) !== 'draft') {
+            return array('valid' => false, 'locked' => $locked, 'target_id' => 0, 'reason' => 'The selected release is no longer an editable draft.');
+        }
+        return array(
+            'valid' => true,
+            'locked' => $locked,
+            'target_id' => $target_id,
+            'reason' => $locked ? 'An import operation is in progress; the valid target is locked against changes.' : 'The selected release is an editable draft.',
+        );
+    }
+
+    /** Resolve the stored target against the live release status on every read. */
+    public static function active_target_snapshot(): array {
+        $stored = get_option('ls_import_target', array());
+        if (!is_array($stored)) { $stored = array(); }
+        $target_id = isset($stored['release_id']) ? (int)$stored['release_id'] : 0;
+        $locked = !empty($stored['locked']);
+        if ($target_id < 1) {
+            return self::target_state(0, '', $locked);
+        }
+        global $wpdb;
+        $status = $wpdb->get_var($wpdb->prepare(
+            'SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d', $target_id
+        ));
+        $state = self::target_state($target_id, is_string($status) ? $status : '', $locked);
+        if (!$state['valid'] && !$locked && $target_id > 0) {
+            update_option('ls_import_target', array('release_id' => 0, 'locked' => false), false);
+        }
+        return $state;
+    }
+
+    /** Set or clear the import destination; only a currently editable draft is accepted. */
+    public static function set_active_target_data(int $release_id): bool {
+        $current = get_option('ls_import_target', array());
+        $locked = is_array($current) && !empty($current['locked']);
+        if ($locked) { return false; }
+        if ($release_id === 0) {
+            update_option('ls_import_target', array('release_id' => 0, 'locked' => false), false);
+            return true;
+        }
+        if ($release_id < 1) { return false; }
+        global $wpdb;
+        $status = $wpdb->get_var($wpdb->prepare(
+            'SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d', $release_id
+        ));
+        $state = self::target_state($release_id, is_string($status) ? $status : '', false);
+        if (!$state['valid']) { return false; }
+        update_option('ls_import_target', array('release_id' => $release_id, 'locked' => false), false);
+        return true;
+    }
+
+    /** Internal lifecycle hook for the future importer to freeze/unfreeze target changes. */
+    public static function set_target_import_lock(bool $locked): bool {
+        $current = get_option('ls_import_target', array());
+        if (!is_array($current)) { $current = array(); }
+        $release_id = isset($current['release_id']) ? (int)$current['release_id'] : 0;
+        if ($locked) {
+            $snapshot = self::active_target_snapshot();
+            if (empty($snapshot['valid'])) { return false; }
+        }
+        update_option('ls_import_target', array('release_id' => $release_id, 'locked' => $locked), false);
+        return true;
+    }
+
+    /** Admin-post endpoint for selecting or clearing the import target. */
+    public static function set_import_target(): void {
+        if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
+        check_admin_referer('ls_import_set_target');
+        $release_id = isset($_POST['ls_target_release']) ? absint($_POST['ls_target_release']) : 0;
+        $notice = self::set_active_target_data($release_id) ? 'target_updated' : 'target_update_failed';
+        wp_safe_redirect(add_query_arg(array(
+            'page' => 'legion-strategium-import-readiness',
+            'ls_import_notice' => $notice,
+        ), admin_url('admin.php')));
+        exit;
+    }
+
     /** Validate and create a new draft from a published source release. */
     public static function prepare_draft_data(int $source_release_id, string $version): bool {
         $version = trim($version);
@@ -327,6 +409,8 @@ final class LS_Import_Readiness {
             $messages = array(
                 'draft_prepared' => 'A new draft release was prepared from the selected published release. Historical records were not changed; armies and battles were not copied.',
                 'draft_prepare_failed' => 'Draft preparation failed. Check that the source is published, the version is valid and unique, and the source catalogue is intact.',
+                'target_updated' => 'The import target selection was updated.',
+                'target_update_failed' => 'The import target was not changed. Select an existing draft and ensure no import is in progress.',
             );
             if (isset($messages[$notice])) { echo '<div class="notice notice-' . ($notice === 'draft_prepared' ? 'success' : 'error') . '"><p>' . esc_html($messages[$notice]) . '</p></div>'; }
         }
@@ -401,7 +485,21 @@ final class LS_Import_Readiness {
         } else {
             echo '<p>No draft releases currently exist.</p>';
         }
-        echo '<p>Preparation creates a draft only; it does not start an import or designate a draft as the active import target.</p>';
+        $target = self::active_target_snapshot();
+        echo '<h3>Active import target</h3>';
+        if (!empty($target['valid'])) {
+            echo '<p><strong>Selected draft release ID:</strong> ' . (int)$target['target_id'] . ' — validated against its current database status.</p>';
+        } else {
+            echo '<p><strong>No valid active target.</strong> ' . esc_html($target['reason']) . '</p>';
+        }
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="ls_import_set_target">' . wp_nonce_field('ls_import_set_target', '_wpnonce', true, false);
+        echo '<label>Import destination <select name="ls_target_release"><option value="0">— No active target —</option>';
+        foreach ($drafts as $draft) {
+            echo '<option value="' . (int)$draft['id'] . '"' . selected(!empty($target['valid']) ? (int)$target['target_id'] : 0, (int)$draft['id'], false) . '>' . esc_html($draft['edition_title'] . ' — ' . $draft['version'] . ' (ID ' . (int)$draft['id'] . ')') . '</option>';
+        }
+        echo '</select></label> <button class="button button-primary"' . (!empty($target['locked']) ? ' disabled' : '') . '>Set import target</button></form>';
+        echo '<p>Only draft releases can be selected. The target is revalidated against the live release status whenever it is read; if it is published, retired or missing, it is invalidated. Target changes are blocked while the importer holds its lock. The importer is not yet implemented, so no import lock is currently active.</p>';
         echo '<h2>Classification limitations</h2><ul><li>Release status and army/battle dependencies can identify protected historical releases.</li><li>Record counts alone cannot prove that individual records are test data or duplicates.</li><li>Unreferenced drafts and retired releases are review candidates only, never automatic cleanup candidates.</li><li>Individual record-level duplicate and test-data classification requires a separate content/provenance audit.</li></ul>';
         echo '<h2>Import safety notes</h2><ul><li>Published releases are treated as historical and must not be overwritten.</li><li>Army and battle records remain attached to their original release.</li><li>New imported content should be staged into a fresh draft release.</li><li>No cleanup or deletion is performed by this report.</li></ul></div>';
     }
