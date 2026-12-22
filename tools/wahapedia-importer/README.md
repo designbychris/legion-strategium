@@ -220,3 +220,31 @@ profiles. The separate curation queue proposes 12 source-label candidates,
 flags one missing tooltip anchor, and leaves one `None` identity unresolved.
 These are review dispositions, not confirmed corrections; the 217 retained
 records remain provisional and are not certified for database import.
+
+## Equipment identity resolution manifest
+
+The curation queue is intentionally separate from identity resolution. Reviewed
+name decisions are stored in
+`reports/equipment-identity-resolutions.json`; applying that manifest produces a
+resolved review dataset without changing source IDs or original canonical names.
+
+Run the resolver with:
+
+```bash
+python resolution.py \
+  --queue reports/legiones-astartes-equipment-curation-queue.json \
+  --manifest reports/equipment-identity-resolutions.json \
+  --out reports/legiones-astartes-equipment-resolved-catalogue.json
+```
+
+Accepted labels require both an exact source-appearance candidate and tooltip
+body evidence whose opening title matches that label. The original canonical
+name and equipment ID remain intact; the accepted label is written separately
+to `resolved_name`. Held decisions remain unresolved and cannot supply a name.
+This output is a review artefact, not a WordPress/database import payload.
+
+Run the importer tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```

@@ -1,0 +1,170 @@
+{
+  "manifest_version": "1.0.0",
+  "status": "reviewed_resolution_manifest_not_database_import",
+  "source_curation_version": "0.1.0",
+  "policy": [
+    "Accepted names require an exact short source appearance and a linked tooltip description beginning with that same equipment name.",
+    "Original canonical names and equipment IDs are never overwritten; resolved_name is a separate reviewed field.",
+    "Held records remain provisional and are not renamed, deleted, merged, or promoted.",
+    "Every decision retains source evidence and a written rationale."
+  ],
+  "records": [
+    {
+      "equipment_id": "eq-a-model-with-a-machinator-array-can-use-the-batt-ce713a9ce1",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Machinator Array",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Forge Lord",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00745"
+      }
+    },
+    {
+      "equipment_id": "eq-a-unit-which-includes-a-model-with-an-theric-jun-23ff7fc04c",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Ætheric juncture splicer",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Warmonger",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00753"
+      }
+    },
+    {
+      "equipment_id": "eq-coriolis-pattern-power-shields-reduce-the-damage-d6936bef94",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Coriolis Pattern Power Shield",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Crimson Paladins",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00445"
+      }
+    },
+    {
+      "equipment_id": "eq-evander-garrius-gains-a-damage-mitigation-roll-w-e10e4c93f0",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "The Tyrant’s Regalia",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Evander Garrius",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00904"
+      }
+    },
+    {
+      "equipment_id": "eq-maloghurst-can-increase-the-amount-of-victory-po-ef510ca200",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Icon of the Warmaster",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Maloghurst The Twisted",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00868"
+      }
+    },
+    {
+      "equipment_id": "eq-none-ae9dc3ea7a",
+      "decision": "hold_missing_equipment_name",
+      "resolved_name": "",
+      "reason": "The source provides only the literal placeholder None across multiple datasheets. This is not a usable equipment identity and must not be replaced with an inferred name.",
+      "evidence": {
+        "datasheets": [
+          "Castra Ferrum Dreadnought",
+          "Contemptor Dreadnought",
+          "Dreadclaw Drop Pod",
+          "Dreadnought Drop Pod"
+        ]
+      }
+    },
+    {
+      "equipment_id": "eq-stasis-grenades-reduce-the-combat-initiative-of--2a10545b44",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Stasis Grenades",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Lion El’Jonson",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00340"
+      }
+    },
+    {
+      "equipment_id": "eq-strato-vox-9f85cbd19a",
+      "decision": "hold_missing_tooltip_anchor",
+      "resolved_name": "",
+      "reason": "The source appearance supplies the label Strato-vox, but the current export has no linked tooltip identity anchor. Retain the provisional identity and defer confirmation until a source anchor can be recovered.",
+      "evidence": {
+        "datasheets": [
+          "Master of Descent"
+        ]
+      }
+    },
+    {
+      "equipment_id": "eq-successful-armour-tests-and-invulnerable-tests-m-b10f85aafb",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Gorgon Pattern Terminator Armour",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Gorgon Terminator Squad",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00224"
+      }
+    },
+    {
+      "equipment_id": "eq-the-panoply-of-flame-gives-the-controlling-playe-6cb202b4a7",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "The Panoply of Flame",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Zardu Layak",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00737"
+      }
+    },
+    {
+      "equipment_id": "eq-this-wargear-item-improves-the-controlling-playe-c1d7e09881",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Vox-interlink",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Remus Ventanus",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00477"
+      }
+    },
+    {
+      "equipment_id": "eq-this-wargear-reduces-the-amount-of-damage-suffer-799e559531",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Armour of the Forest",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Corswain",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00356"
+      }
+    },
+    {
+      "equipment_id": "eq-warpfire-mantles-grant-models-the-chance-to-infl-c88a0c41b9",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Warpfire Mantle",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Phaeretus Anointed Conclave",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00938"
+      }
+    },
+    {
+      "equipment_id": "eq-ymira-class-stasis-bombs-force-the-opposing-play-29396fed87",
+      "decision": "accept_source_supported_name",
+      "resolved_name": "Ymira Class Stasis Bombs",
+      "reason": "The proposed label is an exact short equipment name from a datasheet WARGEAR appearance, and the linked tooltip description begins with the same equipment name. The sentence-like tooltip title is therefore treated as effect text, not the equipment identity.",
+      "evidence": {
+        "datasheet": "Deathsworn Pack",
+        "source_type": "datasheet_wargear",
+        "tooltip_source_id": "tooltip_content00394"
+      }
+    }
+  ]
+}
