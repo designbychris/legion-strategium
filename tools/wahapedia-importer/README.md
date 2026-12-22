@@ -248,3 +248,29 @@ Run the importer tests with:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Schema mapping preview (II.7.7)
+
+`mapping.py` creates a read-only, provenance-preserving preview of how the
+extracted datasheets and resolved equipment identities fit the current
+WordPress catalogue schema. It does not connect to WordPress or write records.
+
+```bash
+python mapping.py \
+  --input reports/legiones-astartes-audit.json \
+  --resolved reports/legiones-astartes-equipment-resolved-catalogue.json \
+  --out reports/legiones-astartes-mapping-preview.json
+```
+
+Datasheets are proposed as `ls_units` records and equipment identities as
+`ls_wargear` records. The common `release_id` remains null because it must be
+provided by the separately validated active draft target. Unit `faction_id`
+remains unresolved until an explicit source-faction-to-Strategium-faction
+crosswalk exists. The preview does not guess faction relationships, promote
+tooltip prose into rules, or turn option wording and points into executable
+army-builder logic. Equipment identities are marked review-ready only when
+the resolution manifest explicitly accepted a source-supported name; other
+identities remain blocked for review.
+
+This is a mapping review artefact, not an import payload. Factions,
+detachments, rules and relationship resolution remain outstanding.
