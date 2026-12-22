@@ -106,39 +106,39 @@ final class LS_Import_Readiness {
         if ($status === 'published') {
             return array(
                 'key' => 'historical_published',
-                'label' => __('Historical — published', 'legion-strategium'),
-                'reason' => __('Published releases are preserved as historical ruleset records.', 'legion-strategium'),
+                'label' => 'Historical — published',
+                'reason' => 'Published releases are preserved as historical ruleset records.',
                 'cleanup_candidate' => false,
             );
         }
         if ($army_count > 0 || $battle_count > 0) {
             return array(
                 'key' => 'referenced_history',
-                'label' => __('Historical — referenced', 'legion-strategium'),
-                'reason' => __('One or more saved armies or battles depend on this release.', 'legion-strategium'),
+                'label' => 'Historical — referenced',
+                'reason' => 'One or more saved armies or battles depend on this release.',
                 'cleanup_candidate' => false,
             );
         }
         if ($status === 'draft') {
             return array(
                 'key' => 'unreferenced_draft',
-                'label' => __('Unreferenced draft — review only', 'legion-strategium'),
-                'reason' => __('This draft has no recorded army or battle dependencies; inspect its contents before deciding whether it is test data.', 'legion-strategium'),
+                'label' => 'Unreferenced draft — review only',
+                'reason' => 'This draft has no recorded army or battle dependencies; inspect its contents before deciding whether it is test data.',
                 'cleanup_candidate' => false,
             );
         }
         if ($status === 'retired') {
             return array(
                 'key' => 'unreferenced_retired',
-                'label' => __('Unreferenced retired — review only', 'legion-strategium'),
-                'reason' => __('This retired release has no recorded army or battle dependencies; inspect its contents before deciding whether it is obsolete.', 'legion-strategium'),
+                'label' => 'Unreferenced retired — review only',
+                'reason' => 'This retired release has no recorded army or battle dependencies; inspect its contents before deciding whether it is obsolete.',
                 'cleanup_candidate' => false,
             );
         }
         return array(
             'key' => 'manual_review',
-            'label' => __('Manual review required', 'legion-strategium'),
-            'reason' => __('The release status or dependency evidence is insufficient for automatic classification.', 'legion-strategium'),
+            'label' => 'Manual review required',
+            'reason' => 'The release status or dependency evidence is insufficient for automatic classification.',
             'cleanup_candidate' => false,
         );
     }
