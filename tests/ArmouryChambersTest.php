@@ -22,7 +22,7 @@ final class ArmouryChambersTest extends TestCase {
         $source = file_get_contents(dirname(__DIR__) . '/includes/class-ls-armoury.php');
         self::assertStringContainsString('nav-tab-active', $source);
         self::assertStringContainsString("'ls_chamber'=>'units'", $source);
-        self::assertStringContainsString("'ls_release_view'=>$view", $source);
+        self::assertStringContainsString("'ls_release_view'=>" . '$view', $source);
         self::assertStringContainsString("'ls_release_view'=>'trash'", $source);
         self::assertStringContainsString('Move to Trash', $source);
         self::assertStringContainsString('Restore release', $source);
