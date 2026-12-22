@@ -282,11 +282,54 @@ final class LS_Import_Readiness {
         );
     }
 
+    /** Validate and create a new draft from a published source release. */
+    public static function prepare_draft_data(int $source_release_id, string $version): bool {
+        $version = trim($version);
+        if ($source_release_id < 1 || !self::valid_draft_version($version)) { return false; }
+        global $wpdb;
+        $source_status = $wpdb->get_var($wpdb->prepare(
+            'SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d', $source_release_id
+        ));
+        if ($source_status !== 'published') { return false; }
+        // Existing lifecycle code performs the transactional catalogue clone and
+        // remaps faction relationships. It deliberately does not copy armies/battles.
+        return LS_Armoury::clone_release_data($source_release_id, $version);
+    }
+
+    /** Pure validation shared by the form and tests. */
+    public static function valid_draft_version(string $version): bool {
+        return $version !== '' && strlen($version) <= 80
+            && (bool)preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/', $version);
+    }
+
+    /** Admin-post endpoint for explicit draft preparation. */
+    public static function prepare_draft_release(): void {
+        if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
+        check_admin_referer('ls_import_prepare_draft');
+        $source = isset($_POST['ls_source_release']) ? absint($_POST['ls_source_release']) : 0;
+        $version = isset($_POST['ls_draft_version']) && is_string($_POST['ls_draft_version'])
+            ? sanitize_text_field(wp_unslash($_POST['ls_draft_version'])) : '';
+        $notice = self::prepare_draft_data($source, $version) ? 'draft_prepared' : 'draft_prepare_failed';
+        wp_safe_redirect(add_query_arg(array(
+            'page' => 'legion-strategium-import-readiness',
+            'ls_import_notice' => $notice,
+        ), admin_url('admin.php')));
+        exit;
+    }
+
     public static function render(): void {
         if (!current_user_can('manage_options')) { wp_die(esc_html__('Access denied.', 'legion-strategium')); }
         $snapshot = self::database_snapshot();
         echo '<div class="wrap"><h1>Import Readiness</h1>';
-        echo '<p>This is a read-only inventory of the current Strategium database. It does not delete, migrate, clone or modify records.</p>';
+        echo '<p>This page audits the current Strategium database. Draft preparation is an explicit, nonce-protected action; the inventory and analysis sections remain read-only.</p>';
+        if (isset($_GET['ls_import_notice']) && is_string($_GET['ls_import_notice'])) {
+            $notice = sanitize_key(wp_unslash($_GET['ls_import_notice']));
+            $messages = array(
+                'draft_prepared' => 'A new draft release was prepared from the selected published release. Historical records were not changed; armies and battles were not copied.',
+                'draft_prepare_failed' => 'Draft preparation failed. Check that the source is published, the version is valid and unique, and the source catalogue is intact.',
+            );
+            if (isset($messages[$notice])) { echo '<div class="notice notice-' . ($notice === 'draft_prepared' ? 'success' : 'error') . '"><p>' . esc_html($messages[$notice]) . '</p></div>'; }
+        }
         echo '<p><strong>Schema version:</strong> ' . esc_html($snapshot['schema_version']) . ' / expected ' . esc_html($snapshot['expected_schema_version']) . '</p>';
         echo '<h2>Database tables</h2><table class="widefat striped"><thead><tr><th>Table</th><th>Present</th><th>Rows</th></tr></thead><tbody>';
         foreach ($snapshot['tables'] as $name => $table) {
@@ -331,6 +374,34 @@ final class LS_Import_Readiness {
             echo '<p>No cross-release matching identities were found.</p>';
         }
         echo '<p><strong>Automatically approved for reuse:</strong> 0. No records have been copied or modified.</p>';
+        echo '<h2>Draft release preparation</h2>';
+        echo '<p>Create a new, independent draft from a published source release. The source remains unchanged; catalogue records are copied into the new release with faction links remapped. Existing armies and battles are never copied.</p>';
+        $published_sources = array_values(array_filter($snapshot['releases'], static function ($release) { return $release['status'] === 'published'; }));
+        if ($published_sources) {
+            echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+            echo '<input type="hidden" name="action" value="ls_import_prepare_draft">' . wp_nonce_field('ls_import_prepare_draft', '_wpnonce', true, false);
+            echo '<p><label>Published source release <select name="ls_source_release" required>';
+            foreach ($published_sources as $source) {
+                echo '<option value="' . (int)$source['id'] . '">' . esc_html($source['edition_title'] . ' — ' . $source['version'] . ' (ID ' . (int)$source['id'] . ')') . '</option>';
+            }
+            echo '</select></label> &nbsp; <label>New draft version <input type="text" name="ls_draft_version" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" placeholder="2026-5" required></label> <button class="button button-primary">Prepare draft release</button></p>';
+            echo '</form>';
+        } else {
+            echo '<p>No published release is available to use as a source.</p>';
+        }
+        $drafts = array_values(array_filter($snapshot['releases'], static function ($release) { return $release['status'] === 'draft'; }));
+        echo '<h3>Existing draft releases</h3>';
+        if ($drafts) {
+            echo '<table class="widefat striped"><thead><tr><th>Edition / version</th><th>Release ID</th><th>Catalogue records</th><th>Armies</th><th>Readiness</th></tr></thead><tbody>';
+            foreach ($drafts as $draft) {
+                $catalogue_count = array_sum(array_intersect_key($draft['counts'], array_flip(self::CATALOGUE_TABLES)));
+                echo '<tr><td>' . esc_html($draft['edition_title'] . ' — ' . $draft['version']) . '</td><td>' . (int)$draft['id'] . '</td><td>' . (int)$catalogue_count . '</td><td>' . (int)$draft['counts']['armies'] . '</td><td>' . esc_html($draft['classification_label']) . '</td></tr>';
+            }
+            echo '</tbody></table>';
+        } else {
+            echo '<p>No draft releases currently exist.</p>';
+        }
+        echo '<p>Preparation creates a draft only; it does not start an import or designate a draft as the active import target.</p>';
         echo '<h2>Classification limitations</h2><ul><li>Release status and army/battle dependencies can identify protected historical releases.</li><li>Record counts alone cannot prove that individual records are test data or duplicates.</li><li>Unreferenced drafts and retired releases are review candidates only, never automatic cleanup candidates.</li><li>Individual record-level duplicate and test-data classification requires a separate content/provenance audit.</li></ul>';
         echo '<h2>Import safety notes</h2><ul><li>Published releases are treated as historical and must not be overwritten.</li><li>Army and battle records remain attached to their original release.</li><li>New imported content should be staged into a fresh draft release.</li><li>No cleanup or deletion is performed by this report.</li></ul></div>';
     }
