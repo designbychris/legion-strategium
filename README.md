@@ -169,3 +169,14 @@ release using only its lifecycle status and recorded army/battle dependencies:
 No classification is a deletion instruction. `cleanup_candidate` remains false for
 all outcomes. Release-level counts cannot prove that individual records are test data
 or duplicates; those require a separate record-level provenance/content review.
+
+
+## Import readiness: individual record audit
+
+The administrator Import Readiness report includes a read-only record-level inventory
+for factions, units, detachments, rules and wargear. It preserves record IDs,
+release IDs, slugs, titles and basic data-presence evidence. Published or
+army-referenced releases remain protected. Matching type/slug values across
+different releases are flagged for review as possible release lineage, not
+automatically treated as duplicates. No record is marked as a cleanup candidate,
+and this report never modifies database records.

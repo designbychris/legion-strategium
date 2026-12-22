@@ -143,6 +143,94 @@ final class LS_Import_Readiness {
         );
     }
 
+
+    /**
+     * Read-only record-level inventory. Cross-release slug matches are reported
+     * as lineage/review signals, never treated as proof of duplicate data.
+     */
+    public static function record_audit_snapshot(): array {
+        global $wpdb;
+        $types = array('factions', 'units', 'detachments', 'rules', 'wargear');
+        $releases = self::release_snapshot();
+        $release_map = array();
+        foreach ($releases as $release) { $release_map[(int)$release['id']] = $release; }
+
+        $records = array();
+        $identity_releases = array();
+        foreach ($types as $type) {
+            if (!self::table_exists($type)) { continue; }
+            $sql = 'SELECT id, release_id, slug, title, data'
+                . ($type === 'units' ? ', faction_id' : '')
+                . ' FROM ' . LS_Schema::table($type) . ' ORDER BY release_id ASC, id ASC';
+            $rows = (array)$wpdb->get_results($sql, ARRAY_A);
+            foreach ($rows as $row) {
+                $release_id = (int)$row['release_id'];
+                $slug = strtolower(trim((string)$row['slug']));
+                $identity = $type . '|' . $slug;
+                if (!isset($identity_releases[$identity])) { $identity_releases[$identity] = array(); }
+                $identity_releases[$identity][$release_id] = true;
+                $records[] = array(
+                    'type' => $type,
+                    'id' => (int)$row['id'],
+                    'release_id' => $release_id,
+                    'slug' => (string)$row['slug'],
+                    'title' => (string)$row['title'],
+                    'data_present' => isset($row['data']) && trim((string)$row['data']) !== '',
+                    'faction_id' => $type === 'units' ? (int)$row['faction_id'] : null,
+                    'classification' => '',
+                    'classification_reason' => '',
+                    'cleanup_candidate' => false,
+                    'cross_release_match' => false,
+                );
+            }
+        }
+
+        foreach ($records as &$record) {
+            $release = $release_map[$record['release_id']] ?? null;
+            $identity = $record['type'] . '|' . strtolower(trim($record['slug']));
+            $cross_release = isset($identity_releases[$identity]) && count($identity_releases[$identity]) > 1;
+            $record['cross_release_match'] = $cross_release;
+            $classification = self::classify_record(
+                $release ? (string)$release['status'] : '',
+                $release ? (int)$release['counts']['armies'] : 0,
+                $record['slug'],
+                $record['title'],
+                $record['data_present'],
+                $cross_release
+            );
+            $record['classification'] = $classification['key'];
+            $record['classification_reason'] = $classification['reason'];
+            $record['cleanup_candidate'] = false;
+        }
+        unset($record);
+
+        return array(
+            'total' => count($records),
+            'records' => $records,
+            'summary' => array(
+                'protected_historical' => count(array_filter($records, static fn($r) => $r['classification'] === 'protected_historical')),
+                'incomplete_review' => count(array_filter($records, static fn($r) => $r['classification'] === 'incomplete_review')),
+                'repeated_across_releases_review' => count(array_filter($records, static fn($r) => $r['classification'] === 'repeated_across_releases_review')),
+                'catalogue_record' => count(array_filter($records, static fn($r) => $r['classification'] === 'catalogue_record')),
+            ),
+        );
+    }
+
+    /** Pure, conservative record classification; never authorises cleanup. */
+    public static function classify_record(string $release_status, int $army_dependencies, string $slug, string $title, bool $data_present, bool $cross_release_match = false): array {
+        $release_status = strtolower(trim($release_status));
+        if ($release_status === 'published' || $army_dependencies > 0) {
+            return array('key' => 'protected_historical', 'reason' => 'The containing release is published or has saved-army dependencies.');
+        }
+        if (trim($slug) === '' || trim($title) === '' || !$data_present) {
+            return array('key' => 'incomplete_review', 'reason' => 'The record has a missing slug, title or data payload and needs manual inspection.');
+        }
+        if ($cross_release_match) {
+            return array('key' => 'repeated_across_releases_review', 'reason' => 'The same record type and slug appears in more than one release; this may be legitimate release lineage.');
+        }
+        return array('key' => 'catalogue_record', 'reason' => 'The record has basic identifying fields and no detected cross-release slug match.');
+    }
+
     public static function render(): void {
         if (!current_user_can('manage_options')) { wp_die(esc_html__('Access denied.', 'legion-strategium')); }
         $snapshot = self::database_snapshot();
@@ -164,6 +252,20 @@ final class LS_Import_Readiness {
             echo '</tbody></table>';
             if ($release['protected']) { echo '<p><strong>Preservation:</strong> Protected — published or referenced by army/battle records.</p>'; }
         }
+        $record_audit = self::record_audit_snapshot();
+        echo '<h2>Individual record audit</h2>';
+        echo '<p>Read-only classification of catalogue records. Repeated slugs across releases are treated as possible release lineage, not automatically as duplicates.</p>';
+        echo '<table class="widefat striped"><thead><tr><th>Classification</th><th>Records</th></tr></thead><tbody>';
+        foreach ($record_audit['summary'] as $key => $count) {
+            echo '<tr><td>' . esc_html(ucwords(str_replace('_', ' ', $key))) . '</td><td>' . (int)$count . '</td></tr>';
+        }
+        echo '</tbody></table>';
+        echo '<p><strong>Total catalogue records audited:</strong> ' . (int)$record_audit['total'] . '</p>';
+        echo '<details><summary>Show individual record findings</summary><table class="widefat striped"><thead><tr><th>Type</th><th>Record</th><th>Release ID</th><th>Slug</th><th>Classification</th><th>Reason</th></tr></thead><tbody>';
+        foreach ($record_audit['records'] as $record) {
+            echo '<tr><td>' . esc_html(ucfirst($record['type'])) . '</td><td>' . esc_html($record['title']) . ' (#' . (int)$record['id'] . ')</td><td>' . (int)$record['release_id'] . '</td><td>' . esc_html($record['slug']) . '</td><td>' . esc_html(ucwords(str_replace('_', ' ', $record['classification']))) . '</td><td>' . esc_html($record['classification_reason']) . '</td></tr>';
+        }
+        echo '</tbody></table></details>';
         echo '<h2>Classification limitations</h2><ul><li>Release status and army/battle dependencies can identify protected historical releases.</li><li>Record counts alone cannot prove that individual records are test data or duplicates.</li><li>Unreferenced drafts and retired releases are review candidates only, never automatic cleanup candidates.</li><li>Individual record-level duplicate and test-data classification requires a separate content/provenance audit.</li></ul>';
         echo '<h2>Import safety notes</h2><ul><li>Published releases are treated as historical and must not be overwritten.</li><li>Army and battle records remain attached to their original release.</li><li>New imported content should be staged into a fresh draft release.</li><li>No cleanup or deletion is performed by this report.</li></ul></div>';
     }
