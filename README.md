@@ -153,3 +153,19 @@ contents of the site's 2026 release; those are reported by the admin screen.
 The agreed import policy is to preserve the existing published 2026 ruleset as
 historical data and stage future Horus Heresy source imports into a fresh draft
 release. No data cleanup is part of II.7.1.
+
+
+## II.7.2 — Conservative release classification
+
+The WordPress Import Readiness report now assigns an advisory classification to each
+release using only its lifecycle status and recorded army/battle dependencies:
+
+- `historical_published`: published releases; always preserved.
+- `referenced_history`: non-published releases referenced by one or more armies or battles; preserved.
+- `unreferenced_draft`: draft with no army/battle references; review only.
+- `unreferenced_retired`: retired release with no army/battle references; review only.
+- `manual_review`: unknown or insufficient status evidence.
+
+No classification is a deletion instruction. `cleanup_candidate` remains false for
+all outcomes. Release-level counts cannot prove that individual records are test data
+or duplicates; those require a separate record-level provenance/content review.

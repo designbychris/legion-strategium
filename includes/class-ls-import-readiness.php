@@ -72,8 +72,13 @@ final class LS_Import_Readiness {
             $counts['battles'] = (int)$wpdb->get_var($wpdb->prepare(
                 'SELECT COUNT(*) FROM ' . LS_Schema::table('battles') . ' b INNER JOIN ' . LS_Schema::table('armies') . ' a ON a.id = b.army_id WHERE a.release_id = %d', $id
             ));
+            $classification = self::classify_release((string)$row->status, $counts);
             $out[] = array(
                 'id' => $id,
+                'classification' => $classification['key'],
+                'classification_label' => $classification['label'],
+                'classification_reason' => $classification['reason'],
+                'cleanup_candidate' => $classification['cleanup_candidate'],
                 'edition_id' => (int)$row->edition_id,
                 'edition_slug' => (string)$row->edition_slug,
                 'edition_title' => (string)$row->edition_title,
@@ -86,6 +91,56 @@ final class LS_Import_Readiness {
             );
         }
         return $out;
+    }
+
+
+    /**
+     * Classify a release conservatively. This is an advisory label only:
+     * it never authorises deletion or modification of release data.
+     */
+    public static function classify_release(string $status, array $counts): array {
+        $army_count = isset($counts['armies']) ? max(0, (int)$counts['armies']) : 0;
+        $battle_count = isset($counts['battles']) ? max(0, (int)$counts['battles']) : 0;
+        $status = strtolower(trim($status));
+
+        if ($status === 'published') {
+            return array(
+                'key' => 'historical_published',
+                'label' => __('Historical — published', 'legion-strategium'),
+                'reason' => __('Published releases are preserved as historical ruleset records.', 'legion-strategium'),
+                'cleanup_candidate' => false,
+            );
+        }
+        if ($army_count > 0 || $battle_count > 0) {
+            return array(
+                'key' => 'referenced_history',
+                'label' => __('Historical — referenced', 'legion-strategium'),
+                'reason' => __('One or more saved armies or battles depend on this release.', 'legion-strategium'),
+                'cleanup_candidate' => false,
+            );
+        }
+        if ($status === 'draft') {
+            return array(
+                'key' => 'unreferenced_draft',
+                'label' => __('Unreferenced draft — review only', 'legion-strategium'),
+                'reason' => __('This draft has no recorded army or battle dependencies; inspect its contents before deciding whether it is test data.', 'legion-strategium'),
+                'cleanup_candidate' => false,
+            );
+        }
+        if ($status === 'retired') {
+            return array(
+                'key' => 'unreferenced_retired',
+                'label' => __('Unreferenced retired — review only', 'legion-strategium'),
+                'reason' => __('This retired release has no recorded army or battle dependencies; inspect its contents before deciding whether it is obsolete.', 'legion-strategium'),
+                'cleanup_candidate' => false,
+            );
+        }
+        return array(
+            'key' => 'manual_review',
+            'label' => __('Manual review required', 'legion-strategium'),
+            'reason' => __('The release status or dependency evidence is insufficient for automatic classification.', 'legion-strategium'),
+            'cleanup_candidate' => false,
+        );
     }
 
     public static function render(): void {
@@ -103,11 +158,13 @@ final class LS_Import_Readiness {
         foreach ($snapshot['releases'] as $release) {
             echo '<h3>' . esc_html($release['edition_title'] . ' — ' . $release['version']) . '</h3>';
             echo '<p>Edition: ' . esc_html($release['edition_status']) . ' · Release: ' . esc_html($release['status']) . ' · Release ID: ' . (int)$release['id'] . '</p>';
+            echo '<p><strong>Classification:</strong> ' . esc_html($release['classification_label']) . '<br><span>' . esc_html($release['classification_reason']) . '</span></p>';
             echo '<table class="widefat striped"><thead><tr><th>Record type</th><th>Count</th></tr></thead><tbody>';
             foreach ($release['counts'] as $type => $count) { echo '<tr><td>' . esc_html(ucfirst($type)) . '</td><td>' . (int)$count . '</td></tr>'; }
             echo '</tbody></table>';
             if ($release['protected']) { echo '<p><strong>Preservation:</strong> Protected — published or referenced by army/battle records.</p>'; }
         }
+        echo '<h2>Classification limitations</h2><ul><li>Release status and army/battle dependencies can identify protected historical releases.</li><li>Record counts alone cannot prove that individual records are test data or duplicates.</li><li>Unreferenced drafts and retired releases are review candidates only, never automatic cleanup candidates.</li><li>Individual record-level duplicate and test-data classification requires a separate content/provenance audit.</li></ul>';
         echo '<h2>Import safety notes</h2><ul><li>Published releases are treated as historical and must not be overwritten.</li><li>Army and battle records remain attached to their original release.</li><li>New imported content should be staged into a fresh draft release.</li><li>No cleanup or deletion is performed by this report.</li></ul></div>';
     }
 }
