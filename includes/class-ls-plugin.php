@@ -6,6 +6,7 @@ final class LS_Plugin {
         LS_Accounts::boot();
         LS_Armoury::boot();
         LS_Muster::boot();
+        LS_Import_Readiness::boot();
         add_action('admin_menu', array(__CLASS__, 'admin_menu'));
         add_action('rest_api_init', array(__CLASS__, 'routes'));
         add_shortcode('legion_strategium', array(__CLASS__, 'shortcode'));

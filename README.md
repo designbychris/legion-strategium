@@ -135,3 +135,21 @@ recognised as equipment lists.
 This is a source-resolution layer, not a rules engine: faction/trait notes,
 model eligibility, replacement semantics and choice limits are preserved but
 not evaluated. Source IDs remain the stable identity; names/slugs are labels.
+
+## Import readiness audit (II.7.1)
+
+The WordPress admin menu now includes **Strategium → Import Readiness**. This is
+an administrator-only, read-only inventory of the nine plugin tables, the
+installed schema version, each edition/release, and per-release counts for
+factions, units, detachments, rules, wargear, armies and battles. A release is
+marked protected when it is published or has army/battle dependencies.
+
+This report does not delete, migrate, clone, publish, or otherwise modify data.
+It is intended to be run on the live WordPress installation to inspect the
+actual database before planning cleanup or importing the curated catalogue.
+The repository ZIP alone cannot reveal live database row counts or confirm the
+contents of the site's 2026 release; those are reported by the admin screen.
+
+The agreed import policy is to preserve the existing published 2026 ruleset as
+historical data and stage future Horus Heresy source imports into a fresh draft
+release. No data cleanup is part of II.7.1.
