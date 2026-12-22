@@ -18,10 +18,13 @@ final class ArmouryChambersTest extends TestCase {
         }
         self::assertSame('units', LS_Armoury::chamber_for_kind('invalid'));
     }
-    public function test_navigation_preserves_catalogue_and_release_preview(): void {
+    public function test_navigation_preserves_catalogue_and_release_trash_views(): void {
         $source = file_get_contents(dirname(__DIR__) . '/includes/class-ls-armoury.php');
         self::assertStringContainsString('nav-tab-active', $source);
         self::assertStringContainsString("'ls_chamber'=>'units'", $source);
-        self::assertStringContainsString("'ls_chamber'=>'releases', 'ls_delete_preview'", $source);
+        self::assertStringContainsString("'ls_release_view'=>$view", $source);
+        self::assertStringContainsString("'ls_release_view'=>'trash'", $source);
+        self::assertStringContainsString('Move to Trash', $source);
+        self::assertStringContainsString('Restore release', $source);
     }
 }
