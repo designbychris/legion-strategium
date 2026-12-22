@@ -103,6 +103,14 @@ final class LS_Import_Readiness {
         $battle_count = isset($counts['battles']) ? max(0, (int)$counts['battles']) : 0;
         $status = strtolower(trim($status));
 
+        if ($status === 'trashed') {
+            return array(
+                'key' => 'trashed',
+                'label' => 'In Trash',
+                'reason' => 'The release is retained for recovery and is not an active import target.',
+                'cleanup_candidate' => false,
+            );
+        }
         if ($status === 'published') {
             return array(
                 'key' => 'historical_published',

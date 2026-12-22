@@ -1,7 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 final class LS_Schema {
-    public const VERSION = '2';
+    public const VERSION = '3';
     public static function table(string $name): string {
         global $wpdb;
         return $wpdb->prefix . 'ls_' . $name;
@@ -10,7 +10,7 @@ final class LS_Schema {
         $id = 'bigint(20) unsigned NOT NULL AUTO_INCREMENT';
         return array(
             "CREATE TABLE {$prefix}ls_editions (id $id, slug varchar(80) NOT NULL, title varchar(190) NOT NULL, status varchar(20) NOT NULL DEFAULT 'draft', created_at datetime NOT NULL, PRIMARY KEY  (id), UNIQUE KEY slug (slug)) $charset;",
-            "CREATE TABLE {$prefix}ls_releases (id $id, edition_id bigint(20) unsigned NOT NULL, version varchar(80) NOT NULL, status varchar(20) NOT NULL DEFAULT 'draft', published_at datetime NULL, PRIMARY KEY  (id), UNIQUE KEY edition_version (edition_id,version), KEY edition_id (edition_id)) $charset;",
+            "CREATE TABLE {$prefix}ls_releases (id $id, edition_id bigint(20) unsigned NOT NULL, version varchar(80) NOT NULL, status varchar(20) NOT NULL DEFAULT 'draft', trashed_from varchar(20) NULL, published_at datetime NULL, PRIMARY KEY  (id), UNIQUE KEY edition_version (edition_id,version), KEY edition_id (edition_id)) $charset;",
             "CREATE TABLE {$prefix}ls_factions (id $id, release_id bigint(20) unsigned NOT NULL, slug varchar(100) NOT NULL, title varchar(190) NOT NULL, data longtext NULL, PRIMARY KEY  (id), UNIQUE KEY release_slug (release_id,slug)) $charset;",
             "CREATE TABLE {$prefix}ls_units (id $id, release_id bigint(20) unsigned NOT NULL, faction_id bigint(20) unsigned NOT NULL, slug varchar(100) NOT NULL, title varchar(190) NOT NULL, data longtext NULL, PRIMARY KEY  (id), UNIQUE KEY release_faction_slug (release_id,faction_id,slug), KEY faction_id (faction_id)) $charset;",
             "CREATE TABLE {$prefix}ls_detachments (id $id, release_id bigint(20) unsigned NOT NULL, slug varchar(100) NOT NULL, title varchar(190) NOT NULL, data longtext NULL, PRIMARY KEY  (id), UNIQUE KEY release_slug (release_id,slug)) $charset;",

@@ -180,3 +180,8 @@ army-referenced releases remain protected. Matching type/slug values across
 different releases are flagged for review as possible release lineage, not
 automatically treated as duplicates. No record is marked as a cleanup candidate,
 and this report never modifies database records.
+
+
+### Release Trash and recovery (II.7.8)
+
+Eligible unused draft and retired releases can be moved to the Releases > Trash tab. Trash retains the release and all catalogue rows; restoring returns the release to its previous draft or retired status. Published releases, releases referenced by saved armies or battles, and the active import target are protected. Permanent deletion is available only from Trash, requires typing the exact release version, and removes the release-scoped catalogue records in a database transaction.

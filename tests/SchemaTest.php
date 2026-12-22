@@ -15,4 +15,9 @@ final class SchemaTest extends TestCase {
         $sql = implode("\n", LS_Schema::definitions('wp_', 'DEFAULT CHARSET=utf8mb4'));
         self::assertStringContainsString('UNIQUE KEY edition_version (edition_id,version)', $sql);
     }
+    public function test_release_schema_tracks_previous_status_for_trash_restore(): void {
+        $sql = implode(' ', LS_Schema::definitions('wp_', ''));
+        self::assertStringContainsString('trashed_from varchar(20) NULL', $sql);
+        self::assertSame('3', LS_Schema::VERSION);
+    }
 }

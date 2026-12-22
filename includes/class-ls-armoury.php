@@ -11,6 +11,8 @@ final class LS_Armoury {
         add_action('admin_post_ls_armoury_clone', array(__CLASS__, 'clone_release'));
         add_action('admin_post_ls_armoury_release_transition', array(__CLASS__, 'transition_release'));
         add_action('admin_post_ls_armoury_delete_release', array(__CLASS__, 'delete_release'));
+        add_action('admin_post_ls_armoury_trash_release', array(__CLASS__, 'trash_release'));
+        add_action('admin_post_ls_armoury_restore_release', array(__CLASS__, 'restore_release'));
         add_action('admin_post_ls_rule_save', array(__CLASS__, 'rule_save'));
         add_action('admin_post_ls_rule_delete', array(__CLASS__, 'rule_delete'));
         add_action('admin_enqueue_scripts', array(__CLASS__, 'admin_assets'));
@@ -365,60 +367,115 @@ final class LS_Armoury {
         exit;
     }
 
-    /** Count every catalogue row that would be removed, without touching another release. */
+    /** A release is protected when published, referenced, or selected/locked for import. */
+    public static function release_can_be_trashed(int $id): bool {
+        global $wpdb;
+        if ($id <= 0) { return false; }
+        $release = $wpdb->get_row($wpdb->prepare('SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d', $id));
+        if (!$release || !in_array((string)$release->status, array('draft', 'retired'), true)) { return false; }
+        if (self::release_has_armies($id)) { return false; }
+        $battles = (int)$wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM ' . LS_Schema::table('battles') . ' b INNER JOIN ' . LS_Schema::table('armies') . ' a ON b.army_id = a.id WHERE a.release_id = %d', $id
+        ));
+        if ($battles > 0) { return false; }
+        $target = get_option('ls_import_target', array());
+        if (is_array($target) && (int)($target['release_id'] ?? 0) === $id) { return false; }
+        return true;
+    }
+
+    /** Move an unused draft/retired release to Trash without deleting or changing catalogue rows. */
+    public static function trash_release_data(int $id): bool {
+        global $wpdb;
+        if (!self::release_can_be_trashed($id)) { return false; }
+        $table = LS_Schema::table('releases');
+        $release = $wpdb->get_row($wpdb->prepare('SELECT status FROM ' . $table . ' WHERE id = %d', $id));
+        if (!$release || !in_array((string)$release->status, array('draft', 'retired'), true)) { return false; }
+        if ($wpdb->query('START TRANSACTION') === false) { return false; }
+        if (!self::release_can_be_trashed($id)) { $wpdb->query('ROLLBACK'); return false; }
+        $updated = $wpdb->update($table, array('status'=>'trashed', 'trashed_from'=>(string)$release->status), array('id'=>$id, 'status'=>(string)$release->status), array('%s','%s'), array('%d','%s'));
+        if ($updated !== 1) { $wpdb->query('ROLLBACK'); return false; }
+        if ($wpdb->query('COMMIT') === false) { $wpdb->query('ROLLBACK'); return false; }
+        return true;
+    }
+
+    /** Restore a trashed release to its exact prior lifecycle status. */
+    public static function restore_release_data(int $id): bool {
+        global $wpdb;
+        if ($id <= 0) { return false; }
+        $table = LS_Schema::table('releases');
+        $release = $wpdb->get_row($wpdb->prepare('SELECT status, trashed_from FROM ' . $table . ' WHERE id = %d', $id));
+        if (!$release || $release->status !== 'trashed' || !in_array((string)$release->trashed_from, array('draft','retired'), true)) { return false; }
+        $updated = $wpdb->update($table, array('status'=>(string)$release->trashed_from, 'trashed_from'=>null), array('id'=>$id, 'status'=>'trashed'), array('%s','%s'), array('%d','%s'));
+        return $updated === 1;
+    }
+
+    /** Permanent deletion is only available from Trash and rechecks every dependency. */
+    public static function release_can_be_deleted(int $id): bool {
+        global $wpdb;
+        if ($id <= 0) { return false; }
+        $release = $wpdb->get_row($wpdb->prepare('SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d', $id));
+        if (!$release || $release->status !== 'trashed') { return false; }
+        if (self::release_has_armies($id)) { return false; }
+        $battles = (int)$wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM ' . LS_Schema::table('battles') . ' b INNER JOIN ' . LS_Schema::table('armies') . ' a ON b.army_id = a.id WHERE a.release_id = %d', $id
+        ));
+        $target = get_option('ls_import_target', array());
+        return $battles === 0 && !(is_array($target) && (int)($target['release_id'] ?? 0) === $id);
+    }
+
     public static function release_deletion_counts(int $id): array {
         global $wpdb;
         $counts = array();
-        foreach (array('units', 'factions', 'wargear', 'rules', 'detachments') as $table) {
-            $counts[$table] = (int)$wpdb->get_var($wpdb->prepare(
-                'SELECT COUNT(*) FROM ' . LS_Schema::table($table) . ' WHERE release_id = %d', $id
-            ));
+        foreach (array('units', 'factions', 'wargear', 'rules', 'detachments') as $name) {
+            $counts[$name] = (int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . LS_Schema::table($name) . ' WHERE release_id = %d', $id));
         }
         return $counts;
     }
 
-    /** No permanent deletion of published releases or any release used by armies/battles. */
-    public static function release_can_be_deleted(int $id): bool {
-        global $wpdb;
-        if ($id <= 0 || !self::release_is_draft($id) || self::release_has_armies($id)) { return false; }
-        // An army may have been referenced by a battle; refuse deletion if any remains.
-        $battles = (int)$wpdb->get_var($wpdb->prepare(
-            'SELECT COUNT(*) FROM ' . LS_Schema::table('battles') . ' b INNER JOIN ' . LS_Schema::table('armies') . ' a ON b.army_id = a.id WHERE a.release_id = %d', $id
-        ));
-        return $battles === 0;
-    }
-
-    /** Deletes only the requested unused draft. All SQL operations must succeed or roll back. */
+    /** Delete a trashed, unused release and its catalogue atomically. */
     public static function delete_release_data(int $id, string $expected_version): bool {
         global $wpdb;
         if ($id <= 0 || $expected_version === '' || !self::release_can_be_deleted($id)) { return false; }
         $table = LS_Schema::table('releases');
-        $release = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . $table . ' WHERE id = %d', $id));
-        if (!$release || $release->status !== 'draft' || !hash_equals((string)$release->version, $expected_version)) { return false; }
+        $release = $wpdb->get_row($wpdb->prepare('SELECT version FROM ' . $table . ' WHERE id = %d AND status = %s', $id, 'trashed'));
+        if (!$release || !hash_equals((string)$release->version, $expected_version)) { return false; }
         if ($wpdb->query('START TRANSACTION') === false) { return false; }
-        // Recheck under the transaction before modifying anything.
         if (!self::release_can_be_deleted($id)) { $wpdb->query('ROLLBACK'); return false; }
         $ok = true;
         foreach (array('units', 'factions', 'wargear', 'rules', 'detachments') as $name) {
-            $result = $wpdb->delete(LS_Schema::table($name), array('release_id'=>$id), array('%d'));
-            if ($result === false) { $ok = false; break; }
+            if ($wpdb->delete(LS_Schema::table($name), array('release_id'=>$id), array('%d')) === false) { $ok = false; break; }
         }
-        if ($ok) {
-            $ok = $wpdb->delete($table, array('id'=>$id, 'status'=>'draft', 'version'=>$expected_version), array('%d','%s','%s')) === 1;
-        }
+        if ($ok) { $ok = $wpdb->delete($table, array('id'=>$id, 'status'=>'trashed', 'version'=>$expected_version), array('%d','%s','%s')) === 1; }
         if (!$ok) { $wpdb->query('ROLLBACK'); return false; }
         if ($wpdb->query('COMMIT') === false) { $wpdb->query('ROLLBACK'); return false; }
         return true;
+    }
+
+    public static function trash_release(): void {
+        if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
+        check_admin_referer('ls_armoury_trash_release');
+        $id = isset($_POST['ls_id']) ? absint($_POST['ls_id']) : 0;
+        $notice = self::trash_release_data($id) ? 'release_trashed' : 'release_trash_failed';
+        wp_safe_redirect(add_query_arg(array('page'=>'legion-strategium','ls_chamber'=>'releases','ls_release_view'=>'trash','ls_armoury_notice'=>$notice), admin_url('admin.php')));
+        exit;
+    }
+
+    public static function restore_release(): void {
+        if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
+        check_admin_referer('ls_armoury_restore_release');
+        $id = isset($_POST['ls_id']) ? absint($_POST['ls_id']) : 0;
+        $notice = self::restore_release_data($id) ? 'release_restored' : 'release_restore_failed';
+        wp_safe_redirect(add_query_arg(array('page'=>'legion-strategium','ls_chamber'=>'releases','ls_release_view'=>'trash','ls_armoury_notice'=>$notice), admin_url('admin.php')));
+        exit;
     }
 
     public static function delete_release(): void {
         if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
         check_admin_referer('ls_armoury_delete_release');
         $id = isset($_POST['ls_id']) ? absint($_POST['ls_id']) : 0;
-        $version = isset($_POST['ls_confirm_version']) && is_string($_POST['ls_confirm_version'])
-            ? sanitize_text_field(wp_unslash($_POST['ls_confirm_version'])) : '';
+        $version = isset($_POST['ls_confirm_version']) && is_string($_POST['ls_confirm_version']) ? sanitize_text_field(wp_unslash($_POST['ls_confirm_version'])) : '';
         $notice = self::delete_release_data($id, $version) ? 'release_deleted' : 'release_delete_failed';
-        wp_safe_redirect(add_query_arg(array('page'=>'legion-strategium', 'ls_chamber'=>'releases', 'ls_armoury_notice'=>$notice), admin_url('admin.php')));
+        wp_safe_redirect(add_query_arg(array('page'=>'legion-strategium','ls_chamber'=>'releases','ls_release_view'=>'trash','ls_armoury_notice'=>$notice), admin_url('admin.php')));
         exit;
     }
 
@@ -914,9 +971,9 @@ final class LS_Armoury {
 
     public static function admin(): void {
         if (!current_user_can('manage_options')) { wp_die('Access denied.'); }
-        $editions = self::rows('editions'); $releases = self::rows('releases'); $factions = self::rows('factions'); $units = self::rows('units');
+        $editions = self::rows('editions'); $all_releases = self::rows('releases'); $releases = array_values(array_filter($all_releases, static function ($r) { return $r->status !== 'trashed'; })); $factions = self::rows('factions'); $units = self::rows('units'); $active_release_ids = array_fill_keys(array_map(static function ($r) { return (int)$r->id; }, $releases), true);
         echo '<div class="wrap ls-armoury-admin"><h1>The Armoury Archives</h1><p>Draft catalogue. Use sample or authorised data only. Published releases are locked.</p>';
-        if (isset($_GET['ls_armoury_notice'])) { echo '<div class="notice notice-info"><p>' . (array('edition_transitioned'=>'Edition publication status updated.','edition_transition_blocked'=>'Edition status unchanged. An edition with published releases or existing armies cannot return to draft.','detachment_saved'=>'Detachment definition saved.','detachment_invalid'=>'Detachment not saved. Check the draft release, slug and slot limits.','saved'=>'Catalogue record added.','updated'=>'Draft record updated.','deleted'=>'Draft record deleted.','publish_no_factions'=>'Release not published: this draft has no factions. Check that its catalogue was copied correctly.', 'publish_no_units'=>'Release not published: this draft has no units. Add or restore a unit before publishing.', 'publish_invalid_units'=>'Release not published: one or more units refer to a missing or different-release faction. Correct those links before publishing.', 'publish_db_failed'=>'Release not published: the database did not update the release status. Check the WordPress database error log.', 'publish_not_draft'=>'Release not published: the selected release is not an editable draft.', 'published'=>'Ruleset published and locked.','release_transitioned'=>'Release status updated; existing army and battle records were preserved.','release_transition_blocked'=>'Release status unchanged. Used releases cannot return to draft; clone a new draft for FAQ corrections.','cloned'=>'New independent draft release created.','release_deleted'=>'Unused draft release and its catalogue records deleted.','release_delete_failed'=>'Release not deleted. Confirm its exact version and ensure it is a draft with no dependent armies or battles.','clone_failed'=>'Could not clone release. Check version uniqueness and catalogue integrity.','option_invalid'=>'Upgrade option not saved: check that every used row has a name, correct option type, valid model and equipment from this release, and valid points/limits. Other changes were not saved.') [sanitize_key(wp_unslash($_GET['ls_armoury_notice']))] ?? 'Could not change record: check relationships, duplicate slugs, or whether the release is locked or in use.') . '</p></div>'; }
+        if (isset($_GET['ls_armoury_notice'])) { echo '<div class="notice notice-info"><p>' . (array('edition_transitioned'=>'Edition publication status updated.','edition_transition_blocked'=>'Edition status unchanged. An edition with published releases or existing armies cannot return to draft.','detachment_saved'=>'Detachment definition saved.','detachment_invalid'=>'Detachment not saved. Check the draft release, slug and slot limits.','saved'=>'Catalogue record added.','updated'=>'Draft record updated.','deleted'=>'Draft record deleted.','publish_no_factions'=>'Release not published: this draft has no factions. Check that its catalogue was copied correctly.', 'publish_no_units'=>'Release not published: this draft has no units. Add or restore a unit before publishing.', 'publish_invalid_units'=>'Release not published: one or more units refer to a missing or different-release faction. Correct those links before publishing.', 'publish_db_failed'=>'Release not published: the database did not update the release status. Check the WordPress database error log.', 'publish_not_draft'=>'Release not published: the selected release is not an editable draft.', 'published'=>'Ruleset published and locked.','release_transitioned'=>'Release status updated; existing army and battle records were preserved.','release_transition_blocked'=>'Release status unchanged. Used releases cannot return to draft; clone a new draft for FAQ corrections.','cloned'=>'New independent draft release created.','release_trashed'=>'Release moved to Trash. Its catalogue records were retained.','release_trash_failed'=>'Release was not trashed. Published, referenced, or active import-target releases are protected.','release_restored'=>'Release restored with its previous status and catalogue intact.','release_restore_failed'=>'Release could not be restored.','release_deleted'=>'Trashed release and its catalogue records permanently deleted.','release_delete_failed'=>'Release not deleted. Confirm its exact version and ensure it is in Trash with no dependencies or active import target.','clone_failed'=>'Could not clone release. Check version uniqueness and catalogue integrity.','option_invalid'=>'Upgrade option not saved: check that every used row has a name, correct option type, valid model and equipment from this release, and valid points/limits. Other changes were not saved.') [sanitize_key(wp_unslash($_GET['ls_armoury_notice']))] ?? 'Could not change record: check relationships, duplicate slugs, or whether the release is locked or in use.') . '</p></div>'; }
         $chambers = array('editions'=>'Editions', 'releases'=>'Releases', 'factions'=>'Factions', 'units'=>'Units', 'wargear'=>'Weapons & Wargear', 'rules'=>'Rules & Traits', 'detachments'=>'Detachments');
         $chamber = self::admin_chamber($_GET);
         echo '<nav class="nav-tab-wrapper ls-chambers" aria-label="Armoury chambers">';
@@ -967,7 +1024,7 @@ final class LS_Armoury {
         $index_release = isset($_GET['ls_release']) ? absint($_GET['ls_release']) : 0;
         $index_search = isset($_GET['ls_search']) && is_string($_GET['ls_search']) ? substr(sanitize_text_field(wp_unslash($_GET['ls_search'])), 0, 100) : '';
         self::index_filters('rules', $releases, $index_release, $index_search);
-        $rule_rows = self::index_matches(self::rows('rules'), $index_release, $index_search);
+        $rule_rows = self::index_matches(array_values(array_filter(self::rows('rules'), static function ($r) use ($active_release_ids) { return isset($active_release_ids[(int)$r->release_id]); })), $index_release, $index_search);
         $rule_index = self::index_page($rule_rows, isset($_GET['ls_page']) ? absint($_GET['ls_page']) : 1);
         echo '<h3>Rule records (' . $rule_index['total'] . ' matching)</h3><table class="widefat striped"><thead><tr><th>Rule</th><th>Release</th><th>Manage</th></tr></thead><tbody>';
         foreach ($rule_index['rows'] as $rule) {
@@ -986,48 +1043,45 @@ final class LS_Armoury {
         self::index_pagination('rules', $rule_index, $index_release, $index_search);
         }
         if ($chamber === 'releases') {
-        echo '<h2>Release publication</h2><p>Publishing locks catalogue edits. Unused published releases can return to draft; releases used by armies must be cloned for FAQ revisions. Retired releases remain available to existing armies and battle records.</p>';
-        foreach ($releases as $release) {
+        $trash_view = isset($_GET['ls_release_view']) && $_GET['ls_release_view'] === 'trash';
+        $release_view_url = static function (string $view): string { return add_query_arg(array('page'=>'legion-strategium','ls_chamber'=>'releases','ls_release_view'=>$view), admin_url('admin.php')); };
+        echo '<h2>Release publication</h2><p>Published releases and releases referenced by armies or battles are protected. Moving an eligible release to Trash keeps its catalogue intact and recoverable.</p>';
+        echo '<nav class="nav-tab-wrapper"><a class="nav-tab ' . (!$trash_view ? 'nav-tab-active' : '') . '" href="' . esc_url($release_view_url('active')) . '">Active releases</a><a class="nav-tab ' . ($trash_view ? 'nav-tab-active' : '') . '" href="' . esc_url($release_view_url('trash')) . '">Trash</a></nav>';
+        $visible_release_rows = array_values(array_filter($all_releases, static function ($r) use ($trash_view) { return $trash_view ? $r->status === 'trashed' : $r->status !== 'trashed'; }));
+        if (!$visible_release_rows) { echo $trash_view ? '<p>The release Trash is empty.</p>' : '<p>No active releases.</p>'; }
+        foreach ($visible_release_rows as $release) {
             $edition_title = 'Unknown edition';
             foreach ($editions as $edition) { if ((int)$edition->id === (int)$release->edition_id) { $edition_title = $edition->title; break; } }
             echo '<div class="ls-release-row"><strong>' . esc_html($edition_title . ' — ' . $release->version) . '</strong> <span>' . esc_html($release->status) . '</span>';
-            echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_armoury_clone"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_clone', '_wpnonce', true, false) . '<label>New draft version <input required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" name="ls_version" placeholder="2026-draft-2"></label> <button class="button">Clone to draft</button></form>';
+            if ($trash_view) {
+                echo '<p class="description">This release and its catalogue records are retained in Trash.</p>';
+                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_armoury_restore_release"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_restore_release','_wpnonce',true,false) . '<button class="button">Restore release</button></form>';
+                $counts = self::release_deletion_counts((int)$release->id);
+                echo '<p class="description">'; foreach ($counts as $name=>$count) { echo esc_html(ucfirst($name) . ': ' . $count . '  '); } echo '</p>';
+                if (self::release_can_be_deleted((int)$release->id)) {
+                    echo '<details><summary class="button button-link-delete">Delete permanently</summary><p>This permanently removes the release and its catalogue records. This cannot be undone.</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_armoury_delete_release"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_delete_release','_wpnonce',true,false) . '<label>Type <strong>' . esc_html($release->version) . '</strong> to confirm <input name="ls_confirm_version" required autocomplete="off"></label> <button class="button button-link-delete">Delete permanently</button></form></details>';
+                } else { echo '<p><strong>Permanent deletion is blocked by a dependency or active import target.</strong></p>'; }
+                echo '</div>';
+                continue;
+            }
+            echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_armoury_clone"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_clone','_wpnonce',true,false) . '<label>New draft version <input required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" name="ls_version" placeholder="2026-draft-2"></label> <button class="button">Clone to draft</button></form>';
             if ($release->status === 'published' || $release->status === 'retired') {
                 $has_armies = self::release_has_armies((int)$release->id);
-                if ($release->status === 'published' && !$has_armies) {
-                    echo self::release_transition_form((int)$release->id, 'draft', 'Return unused release to draft', 'Return this unused release to draft for editing?');
-                } elseif ($release->status === 'published') {
-                    echo '<p class="description">In use by armies: clone to a new draft to apply FAQ or errata changes.</p>';
-                }
+                if ($release->status === 'published' && !$has_armies) { echo self::release_transition_form((int)$release->id, 'draft', 'Return unused release to draft', 'Return this unused release to draft for editing?'); }
+                elseif ($release->status === 'published') { echo '<p class="description">In use by armies: clone to a new draft to apply FAQ or errata changes.</p>'; }
                 echo self::release_transition_form((int)$release->id, $release->status === 'published' ? 'retired' : 'published', $release->status === 'published' ? 'Retire release' : 'Restore publication', $release->status === 'published' ? 'Retire this release? Existing armies and battles will be retained.' : 'Restore this retired release for new armies?');
             }
-            if ($release->status === 'draft') {
-                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(&quot;Publish and permanently lock this release?&quot;);"><input type="hidden" name="action" value="ls_armoury_publish"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_publish', '_wpnonce', true, false) . '<button class="button button-secondary">Publish release</button></form>';
-            }
-            if ($release->status === 'draft') {
-                $preview_id = isset($_GET['ls_delete_preview']) ? absint($_GET['ls_delete_preview']) : 0;
-                if ($preview_id === (int)$release->id && isset($_GET['_wpnonce']) && wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'])), 'ls_release_preview_' . (int)$release->id)) {
-                    $counts = self::release_deletion_counts((int)$release->id);
-                    echo '<div class="ls-delete-release-preview"><p><strong>Permanent deletion preview:</strong> ' . esc_html($edition_title . ' — ' . $release->version) . '</p><p>';
-                    foreach ($counts as $name => $count) { echo esc_html(ucfirst($name) . ': ' . $count) . ' &nbsp; '; }
-                    echo '</p>';
-                    if (self::release_can_be_deleted((int)$release->id)) {
-                        echo '<p>This removes all catalogue records listed above. It cannot be undone. Other releases are not affected.</p>';
-                        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ls_armoury_delete_release"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_delete_release', '_wpnonce', true, false) . '<label>Type the exact version to confirm: <strong>' . esc_html($release->version) . '</strong> <input name="ls_confirm_version" required autocomplete="off"></label> <button class="button button-link-delete" onclick="return confirm(&quot;Permanently delete this draft release and its catalogue?&quot;)">Permanently delete draft</button></form>';
-                    } else { echo '<p><strong>Deletion blocked:</strong> this release is used by armies or battles.</p>'; }
-                    echo '</div>';
-                } else {
-                    $preview_url = wp_nonce_url(add_query_arg(array('page'=>'legion-strategium', 'ls_chamber'=>'releases', 'ls_delete_preview'=>(int)$release->id), admin_url('admin.php')), 'ls_release_preview_' . (int)$release->id);
-                    echo '<a class="button button-link-delete" href="' . esc_url($preview_url) . '">Review draft deletion</a>';
-                }
-            }
+            if ($release->status === 'draft') { echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(&quot;Publish and permanently lock this release?&quot;);"><input type="hidden" name="action" value="ls_armoury_publish"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_publish','_wpnonce',true,false) . '<button class="button button-secondary">Publish release</button></form>'; }
+            if (self::release_can_be_trashed((int)$release->id)) {
+                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(&quot;Move this release to Trash? Its catalogue will be retained and can be restored.&quot;);"><input type="hidden" name="action" value="ls_armoury_trash_release"><input type="hidden" name="ls_id" value="' . (int)$release->id . '">' . wp_nonce_field('ls_armoury_trash_release','_wpnonce',true,false) . '<button class="button button-link-delete">Move to Trash</button></form>';
+            } else { echo '<p class="description">Protected from Trash: published releases, releases used by armies/battles, and the active import target cannot be trashed.</p>'; }
             echo '</div>';
         }
         }
         $edition_names = array(); foreach ($editions as $e) { $edition_names[(int)$e->id] = $e->title; }
         $release_names = array(); foreach ($releases as $r) { $release_names[(int)$r->id] = $r->version; }
         $faction_names = array(); foreach ($factions as $f) { $faction_names[(int)$f->id] = $f->title; }
-        $wargear = self::rows('wargear');
+        $wargear = array_values(array_filter(self::rows('wargear'), static function ($r) use ($active_release_ids) { return isset($active_release_ids[(int)$r->release_id]); }));
         if ($chamber === 'wargear') {
         $index_release = isset($_GET['ls_release']) ? absint($_GET['ls_release']) : 0;
         $index_search = isset($_GET['ls_search']) && is_string($_GET['ls_search']) ? substr(sanitize_text_field(wp_unslash($_GET['ls_search'])), 0, 100) : '';
@@ -1111,11 +1165,14 @@ final class LS_Armoury {
         echo '</div>';
     }
     public static function catalogue(): string {
-        $editions = self::rows('editions'); $releases = self::rows('releases'); $factions = self::rows('factions'); $units = self::rows('units');
+        $editions = self::rows('editions'); $releases = array_values(array_filter(self::rows('releases'), static function ($r) { return $r->status !== 'trashed'; })); $factions = self::rows('factions'); $units = self::rows('units');
+        $active_ids = array_fill_keys(array_map(static function ($r) { return (int)$r->id; }, $releases), true);
+        $factions = array_values(array_filter($factions, static function ($r) use ($active_ids) { return isset($active_ids[(int)$r->release_id]); }));
+        $units = array_values(array_filter($units, static function ($r) use ($active_ids) { return isset($active_ids[(int)$r->release_id]); }));
         $release_ids = array(); foreach ($releases as $release) { $release_ids[(int)$release->id] = $release; }
         $faction_ids = array(); foreach ($factions as $faction) { $faction_ids[(int)$faction->id] = $faction; }
-        $rules_by_release = array(); foreach (self::rows('rules') as $rule) { $rules_by_release[(int)$rule->release_id][(string)$rule->slug] = $rule; }
-        $equipment_by_release = array(); foreach (self::rows('wargear') as $item) { $equipment_by_release[(int)$item->release_id][(string)$item->slug] = $item; }
+        $rules_by_release = array(); foreach (array_values(array_filter(self::rows('rules'), static function ($r) use ($active_ids) { return isset($active_ids[(int)$r->release_id]); })) as $rule) { $rules_by_release[(int)$rule->release_id][(string)$rule->slug] = $rule; }
+        $equipment_by_release = array(); foreach (array_values(array_filter(self::rows('wargear'), static function ($r) use ($active_ids) { return isset($active_ids[(int)$r->release_id]); })) as $item) { $equipment_by_release[(int)$item->release_id][(string)$item->slug] = $item; }
         $html = '<section class="ls-catalogue"> <h3>The Armoury</h3><p class="ls-muted">Read-only catalogue preview. Army creation and validation arrive in later phases.</p>';
         if (!$units) { return $html . '<p>No units have been added yet. Administrators can populate the catalogue from Strategium in WordPress.</p></section>'; }
         foreach ($editions as $edition) {
