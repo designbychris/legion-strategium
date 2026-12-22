@@ -231,6 +231,57 @@ final class LS_Import_Readiness {
         return array('key' => 'catalogue_record', 'reason' => 'The record has basic identifying fields and no detected cross-release slug match.');
     }
 
+
+    /**
+     * Group matching catalogue identities across releases for reuse review.
+     * A slug match is a candidate relationship only; no record is copied or changed.
+     */
+    public static function build_reuse_groups(array $records): array {
+        $groups = array();
+        foreach ($records as $record) {
+            $type = isset($record['type']) ? (string)$record['type'] : '';
+            $slug = isset($record['slug']) ? strtolower(trim((string)$record['slug'])) : '';
+            $release_id = isset($record['release_id']) ? (int)$record['release_id'] : 0;
+            if ($type === '' || $slug === '' || $release_id < 1) { continue; }
+            $key = $type . '|' . $slug;
+            if (!isset($groups[$key])) {
+                $groups[$key] = array('type'=>$type, 'slug'=>$slug, 'records'=>array(), 'release_ids'=>array());
+            }
+            $groups[$key]['records'][] = array(
+                'id' => isset($record['id']) ? (int)$record['id'] : 0,
+                'release_id' => $release_id,
+                'title' => isset($record['title']) ? (string)$record['title'] : '',
+                'classification' => isset($record['classification']) ? (string)$record['classification'] : '',
+            );
+            $groups[$key]['release_ids'][$release_id] = true;
+        }
+        $out = array();
+        foreach ($groups as $group) {
+            if (count($group['release_ids']) < 2) { continue; }
+            $group['release_ids'] = array_map('intval', array_keys($group['release_ids']));
+            sort($group['release_ids']);
+            $group['record_count'] = count($group['records']);
+            $group['review_status'] = 'lineage_review';
+            $group['reason'] = 'Matching type and slug across releases may indicate legitimate cloned-release lineage; compare source data before reuse.';
+            $group['reuse_candidate'] = false;
+            $out[] = $group;
+        }
+        return $out;
+    }
+
+    /** Build a read-only cross-release reuse report from the record inventory. */
+    public static function reuse_analysis_snapshot(): array {
+        $audit = self::record_audit_snapshot();
+        $groups = self::build_reuse_groups($audit['records']);
+        return array(
+            'total_groups' => count($groups),
+            'groups' => $groups,
+            'reuse_approved' => 0,
+            'requires_review' => count($groups),
+            'note' => 'No record is approved for reuse automatically. Matching slugs are review leads, not proof of equivalent content.',
+        );
+    }
+
     public static function render(): void {
         if (!current_user_can('manage_options')) { wp_die(esc_html__('Access denied.', 'legion-strategium')); }
         $snapshot = self::database_snapshot();
@@ -266,6 +317,20 @@ final class LS_Import_Readiness {
             echo '<tr><td>' . esc_html(ucfirst($record['type'])) . '</td><td>' . esc_html($record['title']) . ' (#' . (int)$record['id'] . ')</td><td>' . (int)$record['release_id'] . '</td><td>' . esc_html($record['slug']) . '</td><td>' . esc_html(ucwords(str_replace('_', ' ', $record['classification']))) . '</td><td>' . esc_html($record['classification_reason']) . '</td></tr>';
         }
         echo '</tbody></table></details>';
+        $reuse = self::reuse_analysis_snapshot();
+        echo '<h2>Cross-release record reuse analysis</h2>';
+        echo '<p>' . esc_html($reuse['note']) . '</p>';
+        echo '<p><strong>Matching identity groups requiring review:</strong> ' . (int)$reuse['total_groups'] . '</p>';
+        if ($reuse['groups']) {
+            echo '<table class="widefat striped"><thead><tr><th>Type</th><th>Slug</th><th>Release IDs</th><th>Records</th><th>Decision</th></tr></thead><tbody>';
+            foreach ($reuse['groups'] as $group) {
+                echo '<tr><td>' . esc_html(ucfirst($group['type'])) . '</td><td>' . esc_html($group['slug']) . '</td><td>' . esc_html(implode(', ', $group['release_ids'])) . '</td><td>' . (int)$group['record_count'] . '</td><td>Manual content comparison required</td></tr>';
+            }
+            echo '</tbody></table>';
+        } else {
+            echo '<p>No cross-release matching identities were found.</p>';
+        }
+        echo '<p><strong>Automatically approved for reuse:</strong> 0. No records have been copied or modified.</p>';
         echo '<h2>Classification limitations</h2><ul><li>Release status and army/battle dependencies can identify protected historical releases.</li><li>Record counts alone cannot prove that individual records are test data or duplicates.</li><li>Unreferenced drafts and retired releases are review candidates only, never automatic cleanup candidates.</li><li>Individual record-level duplicate and test-data classification requires a separate content/provenance audit.</li></ul>';
         echo '<h2>Import safety notes</h2><ul><li>Published releases are treated as historical and must not be overwritten.</li><li>Army and battle records remain attached to their original release.</li><li>New imported content should be staged into a fresh draft release.</li><li>No cleanup or deletion is performed by this report.</li></ul></div>';
     }
