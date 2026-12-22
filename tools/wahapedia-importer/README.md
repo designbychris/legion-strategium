@@ -190,3 +190,33 @@ Run all importer tests with:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+### Armoury catalogue curation queue (II.6A follow-up)
+
+`curation.py` creates a separate human-review queue from the provisional
+catalogue. It highlights likely tooltip-title/equipment-label mismatches by
+comparing sentence-like tooltip titles with short, complete labels preserved in
+source appearances. It also separates likely rule/effect descriptions, missing
+names, missing tooltip anchors and other review cases.
+
+```bash
+python curation.py \\
+  --input /path/to/legiones-astartes-equipment-catalogue-review.json \\
+  --out /path/to/legiones-astartes-equipment-curation-queue.json
+```
+
+The proposed name is only a review suggestion; the canonical identity is never
+overwritten. Full source appearances, tooltip evidence, weapon profiles and list
+contexts remain attached. No identity is automatically deleted, merged, split,
+or promoted to WordPress. The catalogue's weapon-profile checks use the
+assembled profile rows, so unnamed/default profiles count as real profile
+evidence instead of being incorrectly flagged as missing.
+
+Against the supplied exports, the corrected catalogue now contains 231
+provisional identities: 217 without current catalogue-level flags and 14
+requiring explicit review. The profile check attaches 166 weapon-profile
+records and no longer mistakes unnamed/default weapon profiles for missing
+profiles. The separate curation queue proposes 12 source-label candidates,
+flags one missing tooltip anchor, and leaves one `None` identity unresolved.
+These are review dispositions, not confirmed corrections; the 217 retained
+records remain provisional and are not certified for database import.

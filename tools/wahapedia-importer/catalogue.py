@@ -5,7 +5,7 @@ import argparse, hashlib, json, re
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 def norm(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (value or "").casefold()).strip()
@@ -42,15 +42,18 @@ def build_catalogue(data: dict[str, Any]) -> dict[str, Any]:
         name = identity.get("canonical_name", "")
         kind = identity.get("kind", "equipment")
         flags = []
+        profiles = weapon_profiles.get((kind, norm(name)), []) if kind in {"ranged", "melee"} else []
+        # Profile evidence must be evaluated from the assembled source rows,
+        # not identity["profiles"] (which contains mode labels and is empty for
+        # legitimate unnamed/default profiles).
         if len(name) > 90 or re.search(r"[.!?]$", name):
             flags.append("sentence_like_or_long_identity_name")
-        if not identity.get("source_tooltip_ids"):
+        if not identity.get("source_tooltip_ids") and not profiles:
             flags.append("no_tooltip_identity_anchor")
-        if kind in {"ranged", "melee"} and not identity.get("profiles"):
+        if kind in {"ranged", "melee"} and not profiles:
             flags.append("weapon_identity_without_profile")
         if len(identity.get("aliases", [])) > 1:
             flags.append("multiple_source_name_variants")
-        profiles = weapon_profiles.get((kind, norm(name)), []) if kind in {"ranged", "melee"} else []
         list_contexts = []
         for ref in identity.get("source_tooltip_ids", []):
             list_contexts.extend(list_by_item_ref.get(str(ref).lstrip("#"), []))
@@ -83,7 +86,7 @@ def build_catalogue(data: dict[str, Any]) -> dict[str, Any]:
     records.sort(key=lambda x: (x["kind"], x["canonical_name"].casefold(), x["equipment_id"]))
     review_count = sum(x["review_status"] == "needs_review" for x in records)
     return {
-        "catalogue_version": "0.1.0",
+        "catalogue_version": VERSION,
         "source": data.get("source", {}),
         "status": "review_dataset_not_database_import",
         "summary": {
