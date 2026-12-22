@@ -164,21 +164,29 @@ must be reviewed before being used as permanent Armoury records or enforcing
 army-building eligibility. The original source wording and tooltip references
 remain authoritative.
 
+### Armoury catalogue preparation (II.6A follow-up)
 
-## Equipment identity review and conflict detection
+`catalogue.py` builds a review-first catalogue from the parser JSON. It combines
+provisional canonical identities with source appearances, tooltip evidence,
+weapon profile rows, datasheet contexts and named equipment-list contexts.
+Records with sentence-like/long identity labels, missing tooltip anchors,
+weapon identities without profiles, or multiple source-name variants are
+flagged for human review. The script never merges, splits, or discards an
+identity automatically.
 
-The parser builds a conservative canonical equipment identity index and now
-adds an `equipment_identity_review` section to its JSON output. The review
-flags:
+```bash
+python catalogue.py \
+  --input /path/to/legiones-astartes-extracted.json \
+  --out /path/to/legiones-astartes-equipment-catalogue-review.json
+```
 
-- conflicting weapon profile values for the same identity and named mode;
-- tooltip IDs linked to more than one canonical identity;
-- identical normalised names retained separately across equipment kinds
-  (for example, ranged and melee);
-- different points costs attached to the same explicit equipment tooltip
-  across equipment-list contexts.
+The output explicitly declares `status: review_dataset_not_database_import`.
+List costs remain contextual source evidence, not universal equipment prices.
+The catalogue is not a WordPress import payload and does not change database
+records or enforce army-building rules.
 
-These are review findings, not automatic merge, split, or rules decisions.
-Different costs may be intentional because a shared list entry can be used
-in different equipment contexts. Original source appearances, list names,
-cost wording, profile data, and tooltip IDs remain available for inspection.
+Run all importer tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```
