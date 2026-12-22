@@ -27,4 +27,14 @@ final class ImportReadinessTest extends TestCase {
         self::assertStringContainsString("'manage_options'", $source);
         self::assertStringContainsString('current_user_can', $source);
     }
+    public function test_readiness_submenu_is_registered_after_its_parent_menu(): void {
+        $source = file_get_contents(dirname(__DIR__) . '/includes/class-ls-plugin.php');
+        $parent = strpos($source, "add_menu_page(");
+        $child = strpos($source, "LS_Import_Readiness::admin_menu();");
+        self::assertNotFalse($parent);
+        self::assertNotFalse($child);
+        self::assertLessThan($child, $parent, 'The Strategium parent menu must be registered before its Import Readiness submenu.');
+        self::assertStringNotContainsString('LS_Import_Readiness::boot();', $source);
+    }
+
 }

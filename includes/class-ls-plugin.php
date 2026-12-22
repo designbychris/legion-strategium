@@ -6,7 +6,6 @@ final class LS_Plugin {
         LS_Accounts::boot();
         LS_Armoury::boot();
         LS_Muster::boot();
-        LS_Import_Readiness::boot();
         add_action('admin_menu', array(__CLASS__, 'admin_menu'));
         add_action('rest_api_init', array(__CLASS__, 'routes'));
         add_shortcode('legion_strategium', array(__CLASS__, 'shortcode'));
@@ -17,6 +16,8 @@ final class LS_Plugin {
     }
     public static function admin_menu(): void {
         add_menu_page(__('Legion Strategium', 'legion-strategium'), __('Strategium', 'legion-strategium'), 'manage_options', 'legion-strategium', array(__CLASS__, 'admin_page'), 'dashicons-shield', 58);
+        // Register child pages only after the Strategium parent menu exists.
+        LS_Import_Readiness::admin_menu();
     }
     public static function admin_page(): void {
         if (!current_user_can('manage_options')) { wp_die(esc_html__('Access denied.', 'legion-strategium')); }
