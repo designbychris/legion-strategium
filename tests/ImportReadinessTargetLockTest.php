@@ -43,6 +43,6 @@ final class ImportReadinessTargetLockTest extends TestCase {
         $source = file_get_contents(dirname(__DIR__) . '/includes/class-ls-import-readiness.php');
         self::assertStringContainsString("SELECT status FROM ' . LS_Schema::table('releases') . ' WHERE id = %d", $source);
         self::assertStringContainsString('if ($locked) { return false; }', $source);
-        self::assertStringContainsString("'locked' => $locked", $source);
+        self::assertStringContainsString("'locked' => \$locked", $source);
     }
 }
